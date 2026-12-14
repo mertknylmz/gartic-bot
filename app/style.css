@@ -27,3 +27,4 @@ main#grid { flex: 1; display: grid; gap: 6px; padding: 6px; min-height: 0; }
 /* In single mode, hidden panels keep running but take no space. */
 .panel.hidden { width: 0; height: 0; border: 0; position: absolute; left: -10000px; }
 body.single main#grid { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
+.panel .bar button.leave:hover { background: #b3261e; border-color: #b3261e; }

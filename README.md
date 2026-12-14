@@ -1,24 +1,25 @@
 # gartic-bot
 
-Birden fazla Gartic.io oyuncusunu **tek bir pencerede** açan küçük bir Electron uygulaması. Her panel ayrı bir oturumdur (ayrı gizli pencere gibi), yani her panel ayrı bir oyuncudur. Üstteki kutuya yazdığın mesaj tüm oyuncuların sohbetinden gönderilir.
+A small Electron app that opens several Gartic.io players in **one window**. Each panel has its own private session (like a separate incognito window), so every panel is a different player. A message you type in the top bar is sent to the chat from all players at once.
 
-## Özellikler
+## Features
 
-- Tek pencerede ızgara düzeninde 1–15 oyuncu
-- Her oyuncuya `names.txt` dosyasından rastgele bir isim verilir ve isim kutusuna otomatik yazılır
-- Bir mesaj yaz, Enter'a bas: tüm oyuncular gönderir
-- **Grid / Single** düğmesi: tüm oyuncuları ya da tek bir oyuncuyu büyük göster
-- Üstteki sekmelerden ya da panelin ⤢ düğmesinden bir oyuncuya geç
-- Her panelde ↻ yenile düğmesi
-- Tüm paneller için yakınlaştırma (Zoom) ayarı
-- Sesler otomatik kapalı
+- 1–15 players in a grid, all in one window
+- Each player gets a random name from `names.txt`, typed into the name box automatically
+- Type a message and press Enter: every player sends it
+- **Grid / Single** button: show all players, or one player large
+- Switch to a player from the tabs at the top or with a panel's ⤢ button
+- ↻ button on each panel to reload it
+- ✕ button on each panel: leaves the room with the game's own ✕ button (and confirms the exit), then closes the panel and its tab
+- Zoom slider for all panels
+- Sound muted automatically
 
-## Gereksinimler
+## Requirements
 
-- Windows, macOS ya da Linux
-- [Node.js](https://nodejs.org/) 18 veya üstü (npm ile birlikte gelir)
+- Windows, macOS or Linux
+- [Node.js](https://nodejs.org/) 18 or newer (comes with npm)
 
-## Kurulum
+## Installation
 
 ```powershell
 git clone https://github.com/mertknylmz/gartic-bot.git
@@ -26,69 +27,69 @@ cd gartic-bot
 npm install
 ```
 
-`npm install`, Electron'u da indirir (ilk seferde birkaç dakika sürebilir).
+`npm install` also downloads Electron, which can take a few minutes the first time.
 
-## İsim listesi (isteğe bağlı)
+## Name list (optional)
 
-Proje klasöründe `names.txt` adında bir dosya oluştur ve **her satıra bir isim** yaz:
+Create a file called `names.txt` in the project folder with **one name per line**:
 
 ```
-Ahmet
-Kedi Avcısı
-Pixel_Usta
+Alex
+Pixel_Master
+Cat Hunter
 ```
 
-- İsimler karıştırılır ve tekrar etmeden dağıtılır.
-- Gartic en fazla 18 karakter kabul eder; daha uzun isimler kesilir.
-- Dosya yoksa ya da isim yetmezse `Player1`, `Player2`, … kullanılır.
-- `names.txt` git'e eklenmez (`.gitignore` içinde).
+- Names are shuffled and handed out without repeats.
+- Gartic accepts at most 18 characters; longer names are cut off.
+- If the file is missing or runs out of names, `Player1`, `Player2`, … are used.
+- `names.txt` is not committed to git (it is in `.gitignore`).
 
-## Çalıştırma
+## Running
 
 ```powershell
 npm start
 ```
 
-Açılan pencerede:
+In the window that opens:
 
-1. Üstteki ilk kutuya lobi linkini yapıştır (ör. `https://gartic.io/ABC123`).
-2. Yanındaki kutuya oyuncu sayısını yaz (1–15).
-3. **Start**'a bas.
-4. İsimler kendiliğinden yazılır. Reklam oynayan paneller için birkaç saniye bekle, isim reklam bitince gelir.
-5. Her panelde **PLAY**'e bas (bir "insan mısın" doğrulaması çıkarsa onu da kendin geç).
-6. Ortadaki mesaj kutusuna yaz ve Enter'a bas: mesaj tüm oyunculardan gönderilir.
+1. Paste the lobby link into the first box at the top (e.g. `https://gartic.io/ABC123`).
+2. Enter the number of players in the box next to it (1–15).
+3. Click **Start**.
+4. Names are filled in automatically. Panels that are showing an ad get their name once the ad finishes, so give them a few seconds.
+5. Click **PLAY** in each panel (and pass any "are you human" check yourself if one appears).
+6. Type in the message box in the middle and press Enter: the message is sent from every player.
 
-Linki ve oyuncu sayısını doğrudan da verebilirsin, o zaman oyuncular hemen açılır:
+You can also pass the link and the player count directly, and the players open right away:
 
 ```powershell
 npm start -- https://gartic.io/ABC123 4
 ```
 
-## Sorun giderme
+## Troubleshooting
 
-| Sorun | Çözüm |
+| Problem | Fix |
 | --- | --- |
-| Bir panelde isim `User1234` olarak kaldı | Reklamın bitmesini bekle; hâlâ değişmediyse panelin ↻ düğmesine bas. |
-| Panel boş ya da takıldı | ↻ ile yenile. |
-| İsmi elle değiştirmek istiyorum | Kutuya yazman yeterli; yazdığın anda o panelde otomatik isim durur. |
-| Uygulama açılmıyor / hemen kapanıyor | `app/startup.log` dosyasına bak, nerede durduğunu gösterir. `npm install`'ı tekrar çalıştırmayı dene. |
+| A panel's name stays `User1234` | Wait for the ad to finish; if it still doesn't change, press that panel's ↻ button. |
+| A panel is blank or stuck | Reload it with ↻. |
+| I want to change a name by hand | Just type in the box; the automatic name stops for that panel as soon as you type. |
+| The app doesn't open / closes right away | Check `app/startup.log`, which shows where it stopped. Try running `npm install` again. |
 
-## Eski başlatıcılar
+## Older launchers
 
-Electron uygulamasından önceki iki yöntem hâlâ duruyor:
+The two approaches from before the Electron app are still here:
 
-- **`npm run launcher -- <link> [sayı]`** (`launcher.js`): Her oyuncu için ayrı bir tarayıcı penceresi açar (`echo-extension` eklentisiyle). Mesajları terminale yazarsın. İlk kullanımdan önce `npm run setup` ile Chromium'u indir.
-- **`node gartic-bots.js <link> [sayı] [isim-öneki]`**: Playwright ile botlar açar, mesajları terminalden alır. `HEADLESS=1` ile pencereler gizlenir. Bunun için de önce `npm run setup` gerekir.
+- **`npm run launcher -- <link> [count]`** (`launcher.js`): opens a separate browser window per player (with the `echo-extension` extension). You type messages in the terminal. Run `npm run setup` once first to download Chromium.
+- **`node gartic-bots.js <link> [count] [name-prefix]`**: opens bots with Playwright and takes messages from the terminal. Set `HEADLESS=1` to hide the windows. Also needs `npm run setup` first.
 
-## Proje yapısı
+## Project structure
 
 ```
 app/
-  main.js        Electron ana süreci: pencereyi açar, names.txt'yi okur
-  index.html     Arayüz
-  renderer.js    Panelleri kurar, isimleri yazar, mesajları gönderir
-  style.css      Görünüm
-launcher.js      Eski: ayrı tarayıcı pencereleri
-gartic-bots.js   Eski: Playwright botları
-echo-extension/  launcher.js'in kullandığı tarayıcı eklentisi
+  main.js        Electron main process: opens the window, reads names.txt
+  index.html     The interface
+  renderer.js    Builds the panels, fills in names, sends messages, leaves rooms
+  style.css      Styles
+launcher.js      Older: separate browser windows
+gartic-bots.js   Older: Playwright bots
+echo-extension/  Browser extension used by launcher.js
 ```

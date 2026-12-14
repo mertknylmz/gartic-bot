@@ -65,6 +65,21 @@ const sendScript = (text) => `(() => {
   return true;
 })()`;
 
+// Presses the ✕ at the top right of the room, then confirms if Gartic asks.
+const leaveScript = `(async () => {
+  const vis = (s) => [...document.querySelectorAll(s)].find((e) => e.offsetParent);
+  const exit = vis('#screenRoom #exit');
+  if (!exit) return 'not-in-room';
+  exit.click();
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    const yes = vis('.ic-yes');
+    if (yes) { yes.click(); break; }
+    if (!document.querySelector('#screenRoom')) break;
+  }
+  return 'left';
+})()`;
+
 // --- Panels ---
 function layout() {
   const n = players.length;
@@ -84,6 +99,26 @@ function show(i) {
   layout();
 }
 
+// Leaves the room with the game's own ✕, then closes the panel and its tab.
+async function closePlayer(player) {
+  player.panel.querySelector('.leave').disabled = true;
+  const r = await player.view.executeJavaScript(leaveScript).catch(() => 'error');
+  if (r === 'left') await new Promise((res) => setTimeout(res, 800)); // let the leave reach the server
+  const i = players.indexOf(player);
+  if (i < 0) return;
+  players.splice(i, 1);
+  player.panel.remove();
+  player.tab.remove();
+  if (active >= players.length) active = Math.max(0, players.length - 1);
+  else if (active > i) active--;
+  if (!players.length) {
+    single = false;
+    $('msg').disabled = true;
+  }
+  layout();
+  $('status').textContent = `${player.name} closed, ${players.length} left`;
+}
+
 function start() {
   const link = $('link').value.trim();
   if (!/^https?:\/\//i.test(link)) {
@@ -101,7 +136,8 @@ function start() {
     panel.className = 'panel';
     panel.innerHTML = `<div class="bar"><span class="name"></span>
       <button class="big" title="Show only this player">⤢</button>
-      <button class="reload" title="Reload">↻</button></div>`;
+      <button class="reload" title="Reload">↻</button>
+      <button class="leave" title="Leave the room with the game's ✕ and close this panel">✕</button></div>`;
     panel.querySelector('.name').textContent = name;
 
     const view = document.createElement('webview');
@@ -113,11 +149,16 @@ function start() {
 
     const tab = document.createElement('button');
     tab.textContent = name;
-    tab.onclick = () => show(i);
     $('tabs').appendChild(tab);
 
-    panel.querySelector('.big').onclick = () => (single && active === i ? ((single = false), layout()) : show(i));
+    // Panels can be closed, so look up the current position instead of keeping i.
+    const player = { name, panel, view, tab };
+    const index = () => players.indexOf(player);
+    tab.onclick = () => show(index());
+    panel.querySelector('.big').onclick = () =>
+      single && active === index() ? ((single = false), layout()) : show(index());
     panel.querySelector('.reload').onclick = () => view.reload();
+    panel.querySelector('.leave').onclick = () => closePlayer(player);
 
     view.addEventListener('dom-ready', async () => {
       view.setAudioMuted(true);
@@ -130,7 +171,7 @@ function start() {
       }
     });
 
-    return { name, panel, view };
+    return player;
   });
 
   single = false;
