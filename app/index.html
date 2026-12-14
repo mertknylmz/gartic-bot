@@ -17,6 +17,8 @@
     </div>
     <div class="group grow">
       <input id="msg" class="grow" placeholder="Type a message and press Enter to send it from every player" spellcheck="false" disabled>
+      <label title="Each player sends after a random wait between 0 and this many seconds (0 = all at once)">Delay
+        <input id="delay" type="number" min="0" max="30" step="0.5" value="3"> s</label>
       <span id="status"></span>
     </div>
     <div class="group">

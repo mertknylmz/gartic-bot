@@ -39,3 +39,4 @@ body.single main#grid { grid-template-columns: 1fr !important; grid-template-row
 .add-tile:hover { border-color: #f0b429; color: #f0b429; background: rgba(240, 180, 41, 0.06); }
 nav#tabs button.add-tab { border-style: dashed; font-weight: 600; }
 nav#tabs button.add-tab:disabled { opacity: 0.4; cursor: default; }
+#delay { width: 56px; }

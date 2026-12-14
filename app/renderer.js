@@ -254,12 +254,24 @@ function start() {
   $('status').textContent = `${n} players opened`;
 }
 
+// Each player sends after its own random wait (0 to "Delay" seconds), so they
+// don't all write at the same moment.
 async function sendAll(text) {
-  const results = await Promise.all(
-    players.map((p) => run(p.view, sendScript(text), false))
+  const maxMs = Math.max(0, parseFloat($('delay').value) || 0) * 1000;
+  const targets = [...players];
+  let done = 0;
+  let ok = 0;
+  $('status').textContent = `Sending… 0/${targets.length}`;
+  await Promise.all(
+    targets.map(async (p) => {
+      await new Promise((res) => setTimeout(res, Math.random() * maxMs));
+      if (!players.includes(p)) return; // closed while waiting
+      if (await run(p.view, sendScript(text), false)) ok++;
+      done++;
+      $('status').textContent = `Sending… ${done}/${targets.length}`;
+    })
   );
-  const ok = results.filter(Boolean).length;
-  $('status').textContent = `Sent by ${ok}/${players.length}`;
+  $('status').textContent = `Sent by ${ok}/${targets.length}`;
 }
 
 $('start').onclick = start;
