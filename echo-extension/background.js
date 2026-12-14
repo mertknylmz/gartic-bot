@@ -1,20 +1,36 @@
 // Opens this window's lobby with its name (from config.json, written by the
-// launcher), then relays chat messages from the launcher to the Gartic tab.
+// launcher), keeps Gartic tabs muted and zoomed to fit, and relays chat
+// messages from the launcher to the Gartic tab.
+
+const configP = fetch(chrome.runtime.getURL('config.json')).then((r) => r.json());
 
 async function openLobbyOnce() {
   const { opened } = await chrome.storage.session.get('opened');
   if (opened) return;
   await chrome.storage.session.set({ opened: true });
 
-  const cfg = await fetch(chrome.runtime.getURL('config.json')).then((r) => r.json());
+  const cfg = await configP;
   await chrome.storage.local.set({ name: cfg.name });
 
   const tabs = await chrome.tabs.query({});
   const blank = tabs.find((t) => !t.url || t.url === 'about:blank' || t.url.startsWith('chrome://'));
-  if (blank) chrome.tabs.update(blank.id, { url: cfg.url });
+  if (blank) chrome.tabs.update(blank.id, { url: cfg.url, muted: true });
   else chrome.tabs.create({ url: cfg.url });
 }
 openLobbyOnce().catch((e) => console.error('open lobby failed', e));
+
+// Every tab: muted (ads included). Gartic tabs: zoomed to fit the window.
+async function fixTab(tab) {
+  if (!tab.mutedInfo || !tab.mutedInfo.muted) chrome.tabs.update(tab.id, { muted: true }).catch(() => {});
+  if (!tab.url || !tab.url.startsWith('https://gartic.io')) return;
+  const { zoom } = await configP;
+  if (!zoom) return;
+  const current = await chrome.tabs.getZoom(tab.id).catch(() => null);
+  if (current !== null && Math.abs(current - zoom) > 0.01) chrome.tabs.setZoom(tab.id, zoom).catch(() => {});
+}
+chrome.tabs.onCreated.addListener(fixTab);
+chrome.tabs.onUpdated.addListener((_id, _info, tab) => fixTab(tab));
+chrome.tabs.query({}).then((tabs) => tabs.forEach(fixTab));
 
 let ws;
 function connect() {
