@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Gartic Players</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="group">
+      <input id="link" placeholder="Lobby link, e.g. https://gartic.io/ABC123" spellcheck="false">
+      <input id="count" type="number" min="1" max="15" value="4" title="Players">
+      <button id="start" class="primary">Start</button>
+    </div>
+    <div class="group grow">
+      <input id="msg" class="grow" placeholder="Type a message and press Enter to send it from every player" spellcheck="false" disabled>
+      <span id="status"></span>
+    </div>
+    <div class="group">
+      <button id="layout" title="Switch between all players and one big player">Grid</button>
+      <label title="Page zoom for all players">Zoom <input id="zoom" type="range" min="0.3" max="1" step="0.05" value="0.6"></label>
+    </div>
+  </header>
+  <nav id="tabs"></nav>
+  <main id="grid"></main>
+  <script src="renderer.js"></script>
+</body>
+</html>

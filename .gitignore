@@ -28,3 +28,6 @@ profiles/
 
 # Your own name list
 names.txt
+
+# App debug log
+app/startup.log

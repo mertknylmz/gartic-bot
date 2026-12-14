@@ -1,14 +1,22 @@
 {
   "name": "gartic-bots",
-  "version": "2.0.0",
-  "description": "Open several Gartic.io players in separate browser windows and echo your messages to all of them.",
-  "main": "launcher.js",
+  "version": "3.0.0",
+  "description": "One window with several Gartic.io players; your messages are sent from all of them.",
+  "main": "app/main.js",
   "scripts": {
-    "setup": "npx playwright install chromium",
-    "start": "node launcher.js"
+    "start": "electron app/main.js",
+    "app": "electron app/main.js",
+    "launcher": "node launcher.js",
+    "setup": "npx playwright install chromium"
   },
   "dependencies": {
     "playwright": "^1.49.0",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "allowScripts": {
+    "electron": true
   }
 }

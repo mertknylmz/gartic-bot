@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0e1630; color: #e8ecf8; font: 13px system-ui, sans-serif; }
+body { display: flex; flex-direction: column; }
+header { display: flex; gap: 16px; align-items: center; padding: 8px 12px; background: #16214a; border-bottom: 1px solid #26346b; }
+.group { display: flex; gap: 6px; align-items: center; }
+.grow { flex: 1; }
+input, button { font: inherit; color: inherit; background: #0e1630; border: 1px solid #33437f; border-radius: 6px; padding: 6px 8px; }
+#link { width: 300px; }
+#count { width: 56px; }
+button { cursor: pointer; background: #22306a; }
+button:hover { background: #2c3c82; }
+button.primary { background: #f0b429; color: #1b1300; border-color: #f0b429; font-weight: 600; }
+label { display: flex; gap: 6px; align-items: center; color: #aab4d6; }
+#status { color: #aab4d6; min-width: 120px; }
+
+nav#tabs { display: none; gap: 4px; padding: 6px 12px 0; background: #16214a; }
+body.single nav#tabs { display: flex; }
+nav#tabs button { border-radius: 6px 6px 0 0; border-bottom: 0; }
+nav#tabs button.active { background: #0e1630; }
+
+main#grid { flex: 1; display: grid; gap: 6px; padding: 6px; min-height: 0; }
+.panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid #26346b; border-radius: 8px; overflow: hidden; background: #000; }
+.panel .bar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: #16214a; }
+.panel .bar .name { flex: 1; font-weight: 600; }
+.panel .bar button { padding: 2px 8px; }
+.panel webview { flex: 1; min-height: 0; }
+/* In single mode, hidden panels keep running but take no space. */
+.panel.hidden { width: 0; height: 0; border: 0; position: absolute; left: -10000px; }
+body.single main#grid { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
