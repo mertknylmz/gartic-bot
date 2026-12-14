@@ -28,3 +28,13 @@ main#grid { flex: 1; display: grid; gap: 6px; padding: 6px; min-height: 0; }
 .panel.hidden { width: 0; height: 0; border: 0; position: absolute; left: -10000px; }
 body.single main#grid { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
 .panel .bar button.leave:hover { background: #b3261e; border-color: #b3261e; }
+
+/* "+" tile at the end of the grid: same size as a panel, dashed outline. */
+.add-tile {
+  display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0;
+  border: 2px dashed #33437f; border-radius: 8px; background: transparent;
+  color: #5a6aa8; font-size: 64px; font-weight: 300; line-height: 1;
+}
+.add-tile:hover { border-color: #f0b429; color: #f0b429; background: rgba(240, 180, 41, 0.06); }
+nav#tabs button.add-tab { border-style: dashed; font-weight: 600; }
+nav#tabs button.add-tab:disabled { opacity: 0.4; cursor: default; }

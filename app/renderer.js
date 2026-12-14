@@ -11,15 +11,6 @@ let players = [];
 let single = false;
 let active = 0;
 
-function pickNames(n) {
-  const pool = [...(cfg.names || [])];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return Array.from({ length: n }, (_, i) => (pool[i] || `Player${i + 1}`).slice(0, NAME_MAX));
-}
-
 // --- Scripts that run inside a player's page ---
 // Installs a watcher inside the page that keeps our name in the box. Gartic
 // puts its own User#### name there whenever it (re)draws the box, which can be
@@ -81,22 +72,123 @@ const leaveScript = `(async () => {
 })()`;
 
 // --- Panels ---
+const MAX_PLAYERS = 15;
+let link = '';
+let sessionSeq = 0; // every player gets its own session, even ones added later
+let namePool = [];
+
+// The "+" tile at the end of the grid, and a "+" at the end of the tabs.
+const addTile = document.createElement('button');
+addTile.className = 'add-tile';
+addTile.title = 'Add a player';
+addTile.textContent = '+';
+addTile.onclick = () => addPlayer();
+const addTab = document.createElement('button');
+addTab.className = 'add-tab';
+addTab.title = 'Add a player';
+addTab.textContent = '+';
+addTab.onclick = () => addPlayer();
+
+function shuffledNames() {
+  const pool = [...(cfg.names || [])];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool;
+}
+
+// Next name from names.txt that no open player is using, else Player<N>.
+function nextName() {
+  const used = new Set(players.map((p) => p.name));
+  while (namePool.length) {
+    const name = namePool.shift().slice(0, NAME_MAX);
+    if (!used.has(name)) return name;
+  }
+  for (let k = 1; ; k++) if (!used.has(`Player${k}`)) return `Player${k}`;
+}
+
 function layout() {
-  const n = players.length;
-  const cols = Math.ceil(Math.sqrt(n));
+  const showAdd = !single && players.length < MAX_PLAYERS;
+  const n = players.length + (showAdd ? 1 : 0);
+  const cols = Math.ceil(Math.sqrt(n)) || 1;
   const rows = Math.ceil(n / cols) || 1;
   $('grid').style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
   $('grid').style.gridTemplateRows = `repeat(${rows}, 1fr)`;
   document.body.classList.toggle('single', single);
   $('layout').textContent = single ? 'Single' : 'Grid';
-  players.forEach((p, i) => p.panel.classList.toggle('hidden', single && i !== active));
-  [...$('tabs').children].forEach((b, i) => b.classList.toggle('active', i === active));
+  players.forEach((p, i) => {
+    p.panel.classList.toggle('hidden', single && i !== active);
+    p.tab.classList.toggle('active', i === active);
+  });
+  addTile.style.display = showAdd ? '' : 'none';
+  addTab.disabled = players.length >= MAX_PLAYERS;
+  $('grid').appendChild(addTile); // keep it last
+  $('tabs').appendChild(addTab);
 }
 
 function show(i) {
   active = i;
   single = true;
   layout();
+}
+
+function createPlayer(name) {
+  const panel = document.createElement('div');
+  panel.className = 'panel';
+  panel.innerHTML = `<div class="bar"><span class="name"></span>
+    <button class="big" title="Show only this player">⤢</button>
+    <button class="reload" title="Reload">↻</button>
+    <button class="leave" title="Leave the room with the game's ✕ and close this panel">✕</button></div>`;
+  panel.querySelector('.name').textContent = name;
+
+  const view = document.createElement('webview');
+  // A fresh in-memory session per player, like a separate incognito window.
+  view.setAttribute('partition', `gartic-${Date.now()}-${sessionSeq++}`);
+  view.setAttribute('src', link);
+  panel.appendChild(view);
+  $('grid').appendChild(panel);
+
+  const tab = document.createElement('button');
+  tab.textContent = name;
+  $('tabs').appendChild(tab);
+
+  // Panels can be closed, so look up the current position instead of keeping an index.
+  const player = { name, panel, view, tab };
+  const index = () => players.indexOf(player);
+  tab.onclick = () => show(index());
+  panel.querySelector('.big').onclick = () =>
+    single && active === index() ? ((single = false), layout()) : show(index());
+  panel.querySelector('.reload').onclick = () => view.reload();
+  panel.querySelector('.leave').onclick = () => closePlayer(player);
+
+  view.addEventListener('dom-ready', async () => {
+    view.setAudioMuted(true);
+    view.setZoomFactor(parseFloat($('zoom').value));
+    // Retry until the page accepts the watcher (it can be busy during an ad).
+    for (let t = 0; t < 30; t++) {
+      const r = await view.executeJavaScript(fillNameScript(name)).catch(() => 'error');
+      if (r !== 'error') break;
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+  });
+
+  players.push(player);
+  return player;
+}
+
+// Opens one more player in the same lobby, with the next free name.
+function addPlayer() {
+  if (!link) {
+    $('status').textContent = 'Paste a lobby link and press Start first';
+    return;
+  }
+  if (players.length >= MAX_PLAYERS) return;
+  const player = createPlayer(nextName());
+  if (single) active = players.length - 1; // show the new player
+  $('msg').disabled = false;
+  layout();
+  $('status').textContent = `${player.name} added, ${players.length} players`;
 }
 
 // Leaves the room with the game's own ✕, then closes the panel and its tab.
@@ -109,6 +201,7 @@ async function closePlayer(player) {
   players.splice(i, 1);
   player.panel.remove();
   player.tab.remove();
+  if ((cfg.names || []).some((n) => n.slice(0, NAME_MAX) === player.name)) namePool.push(player.name); // reusable later
   if (active >= players.length) active = Math.max(0, players.length - 1);
   else if (active > i) active--;
   if (!players.length) {
@@ -120,59 +213,19 @@ async function closePlayer(player) {
 }
 
 function start() {
-  const link = $('link').value.trim();
-  if (!/^https?:\/\//i.test(link)) {
+  const value = $('link').value.trim();
+  if (!/^https?:\/\//i.test(value)) {
     $('status').textContent = 'Paste a lobby link first';
     return;
   }
-  const n = Math.max(1, Math.min(15, parseInt($('count').value, 10) || 4));
-  const names = pickNames(n);
-  const run = Date.now();
+  link = value;
+  const n = Math.max(1, Math.min(MAX_PLAYERS, parseInt($('count').value, 10) || 4));
 
   $('grid').innerHTML = '';
   $('tabs').innerHTML = '';
-  players = names.map((name, i) => {
-    const panel = document.createElement('div');
-    panel.className = 'panel';
-    panel.innerHTML = `<div class="bar"><span class="name"></span>
-      <button class="big" title="Show only this player">⤢</button>
-      <button class="reload" title="Reload">↻</button>
-      <button class="leave" title="Leave the room with the game's ✕ and close this panel">✕</button></div>`;
-    panel.querySelector('.name').textContent = name;
-
-    const view = document.createElement('webview');
-    // A fresh in-memory session per player, like a separate incognito window.
-    view.setAttribute('partition', `gartic-${run}-${i}`);
-    view.setAttribute('src', link);
-    panel.appendChild(view);
-    $('grid').appendChild(panel);
-
-    const tab = document.createElement('button');
-    tab.textContent = name;
-    $('tabs').appendChild(tab);
-
-    // Panels can be closed, so look up the current position instead of keeping i.
-    const player = { name, panel, view, tab };
-    const index = () => players.indexOf(player);
-    tab.onclick = () => show(index());
-    panel.querySelector('.big').onclick = () =>
-      single && active === index() ? ((single = false), layout()) : show(index());
-    panel.querySelector('.reload').onclick = () => view.reload();
-    panel.querySelector('.leave').onclick = () => closePlayer(player);
-
-    view.addEventListener('dom-ready', async () => {
-      view.setAudioMuted(true);
-      view.setZoomFactor(parseFloat($('zoom').value));
-      // Retry until the page accepts the watcher (it can be busy during an ad).
-      for (let t = 0; t < 30; t++) {
-        const r = await view.executeJavaScript(fillNameScript(name)).catch(() => 'error');
-        if (r !== 'error') break;
-        await new Promise((res) => setTimeout(res, 1000));
-      }
-    });
-
-    return player;
-  });
+  players = [];
+  namePool = shuffledNames();
+  for (let i = 0; i < n; i++) createPlayer(nextName());
 
   single = false;
   active = 0;

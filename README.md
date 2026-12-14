@@ -11,6 +11,7 @@ A small Electron app that opens several Gartic.io players in **one window**. Eac
 - Switch to a player from the tabs at the top or with a panel's ⤢ button
 - ↻ button on each panel to reload it
 - ✕ button on each panel: leaves the room with the game's own ✕ button (and confirms the exit), then closes the panel and its tab
+- **+** tile at the end of the grid (and a **+** at the end of the tabs in Single view): opens one more player in the same lobby with the next free name
 - Zoom slider for all panels
 - Sound muted automatically
 
@@ -59,6 +60,8 @@ In the window that opens:
 5. Click **PLAY** in each panel (and pass any "are you human" check yourself if one appears).
 6. Type in the message box in the middle and press Enter: the message is sent from every player.
 
+Need another player later? Click the **+** tile after the last panel. To remove one, press that panel's **✕**; its name goes back into the pool for the next new player. Up to 15 players can be open at once.
+
 You can also pass the link and the player count directly, and the players open right away:
 
 ```powershell
@@ -87,7 +90,7 @@ The two approaches from before the Electron app are still here:
 app/
   main.js        Electron main process: opens the window, reads names.txt
   index.html     The interface
-  renderer.js    Builds the panels, fills in names, sends messages, leaves rooms
+  renderer.js    Builds, adds and closes panels, fills in names, sends messages
   style.css      Styles
 launcher.js      Older: separate browser windows
 gartic-bots.js   Older: Playwright bots
