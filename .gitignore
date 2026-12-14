@@ -1,0 +1,30 @@
+
+# Dependencies
+node_modules/
+ 
+# Environment / secrets
+.env
+.env.*
+ 
+# Playwright output
+test-results/
+playwright-report/
+playwright/.cache/
+ 
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+ 
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+ 
+# Browser profiles for each player
+profiles/
+
+# Your own name list
+names.txt
