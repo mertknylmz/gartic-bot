@@ -5,7 +5,7 @@ A small Electron app that opens several Gartic.io players in **one window**. Eac
 ## Features
 
 - 1–15 players in a grid, all in one window
-- Each player gets a random name from `names.txt`, typed into the name box automatically
+- Each player gets a random name from `names.txt`, or a numbered name like `Name1`, `Name2`, … from the optional Name box, typed into the name box automatically
 - Type a message and press Enter: every player sends it
 - **Grid / Single** button: show all players, or one player large
 - Switch to a player from the tabs at the top or with a panel's ⤢ button
@@ -55,12 +55,13 @@ In the window that opens:
 
 1. Paste the lobby link into the first box at the top (e.g. `https://gartic.io/ABC123`).
 2. Enter the number of players in the box next to it (1–15).
-3. Click **Start**.
-4. Names are filled in automatically. Panels that are showing an ad get their name once the ad finishes, so give them a few seconds.
-5. Click **PLAY** in each panel (and pass any "are you human" check yourself if one appears).
-6. Type in the message box in the middle and press Enter: the message is sent from every player.
+3. Optional: type a name in the **Name** box (up to 14 characters). Players are then named `Name1`, `Name2`, `Name3`, … instead of using `names.txt`. Leave it empty to use `names.txt`.
+4. Click **Start**.
+5. Names are filled in automatically. Panels that are showing an ad get their name once the ad finishes, so give them a few seconds.
+6. Click **PLAY** in each panel (and pass any "are you human" check yourself if one appears).
+7. Type in the message box in the middle and press Enter: the message is sent from every player.
 
-Need another player later? Click the **+** tile after the last panel. To remove one, press that panel's **✕**; its name goes back into the pool for the next new player. Up to 15 players can be open at once.
+Need another player later? Click the **+** tile after the last panel. To remove one, press that panel's **✕**; its name (or number) is free again for the next new player. Up to 15 players can be open at once.
 
 You can also pass the link and the player count directly, and the players open right away:
 

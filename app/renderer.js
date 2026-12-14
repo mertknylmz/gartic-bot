@@ -71,11 +71,22 @@ const leaveScript = `(async () => {
   return 'left';
 })()`;
 
+// Runs code in a player's page. A page that hasn't loaded yet makes
+// executeJavaScript throw right away, so turn that into a normal failure.
+async function run(view, code, fallback) {
+  try {
+    return await view.executeJavaScript(code);
+  } catch {
+    return fallback;
+  }
+}
+
 // --- Panels ---
 const MAX_PLAYERS = 15;
 let link = '';
 let sessionSeq = 0; // every player gets its own session, even ones added later
 let namePool = [];
+let prefix = ''; // optional name prefix from the top bar, fixed when Start is pressed
 
 // The "+" tile at the end of the grid, and a "+" at the end of the tabs.
 const addTile = document.createElement('button');
@@ -99,8 +110,12 @@ function shuffledNames() {
 }
 
 // Next name from names.txt that no open player is using, else Player<N>.
+// With a name prefix: the lowest free <prefix><N> (prefix is at most 14 chars).
 function nextName() {
   const used = new Set(players.map((p) => p.name));
+  if (prefix) {
+    for (let k = 1; ; k++) if (!used.has(`${prefix}${k}`)) return `${prefix}${k}`;
+  }
   while (namePool.length) {
     const name = namePool.shift().slice(0, NAME_MAX);
     if (!used.has(name)) return name;
@@ -167,7 +182,7 @@ function createPlayer(name) {
     view.setZoomFactor(parseFloat($('zoom').value));
     // Retry until the page accepts the watcher (it can be busy during an ad).
     for (let t = 0; t < 30; t++) {
-      const r = await view.executeJavaScript(fillNameScript(name)).catch(() => 'error');
+      const r = await run(view, fillNameScript(name), 'error');
       if (r !== 'error') break;
       await new Promise((res) => setTimeout(res, 1000));
     }
@@ -194,7 +209,11 @@ function addPlayer() {
 // Leaves the room with the game's own ✕, then closes the panel and its tab.
 async function closePlayer(player) {
   player.panel.querySelector('.leave').disabled = true;
-  const r = await player.view.executeJavaScript(leaveScript).catch(() => 'error');
+  // A page that is still loading never answers, so don't wait more than 5 s.
+  const r = await Promise.race([
+    run(player.view, leaveScript, 'error'),
+    new Promise((res) => setTimeout(() => res('timeout'), 5000)),
+  ]);
   if (r === 'left') await new Promise((res) => setTimeout(res, 800)); // let the leave reach the server
   const i = players.indexOf(player);
   if (i < 0) return;
@@ -225,6 +244,7 @@ function start() {
   $('tabs').innerHTML = '';
   players = [];
   namePool = shuffledNames();
+  prefix = $('prefix').value.trim().slice(0, 14);
   for (let i = 0; i < n; i++) createPlayer(nextName());
 
   single = false;
@@ -236,7 +256,7 @@ function start() {
 
 async function sendAll(text) {
   const results = await Promise.all(
-    players.map((p) => p.view.executeJavaScript(sendScript(text)).catch(() => false))
+    players.map((p) => run(p.view, sendScript(text), false))
   );
   const ok = results.filter(Boolean).length;
   $('status').textContent = `Sent by ${ok}/${players.length}`;
@@ -244,6 +264,7 @@ async function sendAll(text) {
 
 $('start').onclick = start;
 $('link').addEventListener('keydown', (e) => e.key === 'Enter' && start());
+$('prefix').addEventListener('keydown', (e) => e.key === 'Enter' && start());
 $('msg').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   const text = $('msg').value.trim();
@@ -256,7 +277,7 @@ $('layout').onclick = () => {
   layout();
 };
 $('zoom').addEventListener('input', () => {
-  for (const p of players) p.view.setZoomFactor(parseFloat($('zoom').value));
+  for (const p of players) try { p.view.setZoomFactor(parseFloat($('zoom').value)); } catch {} // not loaded yet
 });
 
 if (cfg.link) start();

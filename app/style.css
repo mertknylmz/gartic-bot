@@ -7,6 +7,7 @@ header { display: flex; gap: 16px; align-items: center; padding: 8px 12px; backg
 input, button { font: inherit; color: inherit; background: #0e1630; border: 1px solid #33437f; border-radius: 6px; padding: 6px 8px; }
 #link { width: 300px; }
 #count { width: 56px; }
+#prefix { width: 140px; }
 button { cursor: pointer; background: #22306a; }
 button:hover { background: #2c3c82; }
 button.primary { background: #f0b429; color: #1b1300; border-color: #f0b429; font-weight: 600; }
