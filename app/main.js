@@ -9,10 +9,11 @@ const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-function readNames() {
+// Non-empty lines of a text file in the project folder ([] if it is missing).
+function readLines(file) {
   try {
     return fs
-      .readFileSync(path.join(__dirname, '..', 'names.txt'), 'utf8')
+      .readFileSync(path.join(__dirname, '..', file), 'utf8')
       .split(/\r?\n/)
       .map((s) => s.trim())
       .filter(Boolean);
@@ -55,7 +56,7 @@ app.whenReady().then(() => {
   win.once('ready-to-show', () => log('window ready'));
   win.webContents.on('did-fail-load', (_e, code, desc) => log('did-fail-load', code, desc));
   win.loadFile(path.join(__dirname, 'index.html'), {
-    query: { cfg: JSON.stringify({ link, count, names: readNames() }) },
+    query: { cfg: JSON.stringify({ link, count, names: readLines('names.txt'), chatter: readLines('chatter.txt') }) },
   });
 });
 

@@ -254,8 +254,23 @@ function start() {
   $('status').textContent = `${n} players opened`;
 }
 
-// Each player sends after its own random wait (0 to "Delay" seconds), so they
-// don't all write at the same moment.
+// Before your message, each player writes 0–3 random lines from chatter.txt
+// ("tahmin ediyorum", "yazıyorum", …) with a short random pause between them.
+const CHATTER_MAX = 7;
+const GAP_MIN_MS = 1000; // pause between one player's messages
+const GAP_MAX_MS = 3000;
+const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+
+function pickChatter() {
+  const pool = [...(cfg.chatter || [])];
+  const n = Math.min(pool.length, Math.floor(Math.random() * (CHATTER_MAX + 1)));
+  const picked = [];
+  for (let i = 0; i < n; i++) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return picked;
+}
+
+// Each player starts after its own random wait (0 to "Delay" seconds), so they
+// don't all write at the same moment, then sends its chatter and your message.
 async function sendAll(text) {
   const maxMs = Math.max(0, parseFloat($('delay').value) || 0) * 1000;
   const targets = [...players];
@@ -264,7 +279,12 @@ async function sendAll(text) {
   $('status').textContent = `Sending… 0/${targets.length}`;
   await Promise.all(
     targets.map(async (p) => {
-      await new Promise((res) => setTimeout(res, Math.random() * maxMs));
+      await wait(Math.random() * maxMs);
+      for (const line of pickChatter()) {
+        if (!players.includes(p)) return; // closed while waiting
+        await run(p.view, sendScript(line), false);
+        await wait(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS));
+      }
       if (!players.includes(p)) return; // closed while waiting
       if (await run(p.view, sendScript(text), false)) ok++;
       done++;

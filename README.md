@@ -45,6 +45,10 @@ Cat Hunter
 - If the file is missing or runs out of names, `Player1`, `Player2`, … are used.
 - `names.txt` is not committed to git (it is in `.gitignore`).
 
+## Chatter list (optional)
+
+`chatter.txt` in the project folder holds short filler messages, **one per line** (e.g. `yazıyorum`, `tahmin ediyorum`, `hmm`). When you send a message, each player first writes 0 to 3 random lines from this list, with a random 1–3 second pause between them, and then your message. Every player picks its own lines, so some write nothing and some write two or three. Edit the file to change the lines; delete it or leave it empty to send only your message. Changes take effect the next time you run `npm start`.
+
 ## Running
 
 ```powershell
