@@ -10,6 +10,9 @@ input, button { font: inherit; color: inherit; background: #0e1630; border: 1px 
 #prefix { width: 140px; }
 button { cursor: pointer; background: #22306a; }
 button:hover { background: #2c3c82; }
+button.report { white-space: nowrap; }
+button.report:hover:not(:disabled) { background: #b3261e; border-color: #b3261e; }
+button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: #f0b429; color: #1b1300; border-color: #f0b429; font-weight: 600; }
 label { display: flex; gap: 6px; align-items: center; color: #aab4d6; }
 #status { color: #aab4d6; min-width: 120px; }

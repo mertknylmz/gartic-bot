@@ -43,6 +43,24 @@ const leaveScript = `(async () => {
   return 'left';
 })()`;
 
+// Presses the game's "!" (report the drawing) button, then Yes in the question
+// it opens. The button only works while someone else is drawing, once per turn.
+const reportScript = `(async () => {
+  const shown = (e) => !!e && e.getClientRects().length > 0;
+  const btn = document.querySelector('button.denounce');
+  if (!shown(btn)) return 'no-game';
+  if (btn.disabled) return 'unavailable';
+  btn.click();
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    const yes = [...document.querySelectorAll('#popUp .contentPopup.confirm')]
+      .map((c) => c.closest('.content').querySelector('button.ic-yes'))
+      .find(shown);
+    if (yes) { yes.click(); return 'reported'; }
+  }
+  return 'no-question';
+})()`;
+
 // Runs code in a player's page. A page that hasn't loaded yet makes
 // executeJavaScript throw right away, so turn that into a normal failure.
 async function run(view, code, fallback) {
@@ -183,6 +201,7 @@ function addPlayer() {
   const player = createPlayer(nextName());
   if (single) active = players.length - 1; // show the new player
   $('msg').disabled = false;
+  $('report').disabled = false;
   layout();
   $('status').textContent = `${player.name} added, ${players.length} players`;
 }
@@ -207,6 +226,7 @@ async function closePlayer(player) {
   if (!players.length) {
     single = false;
     $('msg').disabled = true;
+    $('report').disabled = true;
   }
   layout();
   $('status').textContent = `${player.name} closed, ${players.length} left`;
@@ -232,6 +252,7 @@ function start() {
   active = 0;
   layout();
   $('msg').disabled = false;
+  $('report').disabled = false;
   $('status').textContent = `${n} players opened`;
 }
 
@@ -275,7 +296,20 @@ async function sendAll(text) {
   $('status').textContent = `Sent by ${ok}/${targets.length}`;
 }
 
+// Every player reports whoever is drawing now. The drawer's own panel and
+// players that already reported this turn can't, and are just counted.
+async function reportAll() {
+  $('report').disabled = true;
+  const results = await Promise.all(players.map((p) => run(p.view, reportScript, 'error')));
+  const ok = results.filter((r) => r === 'reported').length;
+  $('status').textContent = results.every((r) => r === 'no-game' || r === 'error')
+    ? 'Report: no game running'
+    : `Reported by ${ok}/${players.length}`;
+  $('report').disabled = !players.length;
+}
+
 $('start').onclick = start;
+$('report').onclick = reportAll;
 $('link').addEventListener('keydown', (e) => e.key === 'Enter' && start());
 $('prefix').addEventListener('keydown', (e) => e.key === 'Enter' && start());
 $('msg').addEventListener('keydown', (e) => {
