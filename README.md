@@ -6,6 +6,7 @@ A small Electron app that opens several Gartic.io players in **one window**. Eac
 
 - 1–15 players in a grid, all in one window
 - Each player gets a random name from `names.txt`, or a numbered name like `Name1`, `Name2`, … from the optional Name box, typed into the name box automatically
+- Each player also gets a random avatar (a different one per open player while any are left), picked through the game's own avatar list; open the list yourself to choose one by hand
 - Type a message and press Enter: every player sends it, each after its own random delay (0 to **Delay** seconds, default 3; set 0 to send all at once)
 - **Grid / Single** button: show all players, or one player large
 - Switch to a player from the tabs at the top or with a panel's ⤢ button

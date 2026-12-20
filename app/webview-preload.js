@@ -1,5 +1,5 @@
 // Runs inside every player's page before Gartic's own scripts, and keeps our
-// name in the nickname box.
+// name in the nickname box (and picks its avatar).
 //
 // Starting here instead of with <webview>.executeJavaScript matters: that one
 // waits until the page has fully loaded (ads, images...), which can take
@@ -58,6 +58,36 @@ function watchName(name) {
   check();
 }
 
+// Picks avatar number `n` (Gartic has 0-36) the way a player would: the pencil
+// button next to the avatar, that avatar in the list, then Confirm. Stops once
+// the join screen shows it, or as soon as you open the avatar list yourself.
+function pickAvatar(n) {
+  if (window.__avatarPick) return;
+  const shown = (e) => !!e && e.getClientRects().length > 0;
+  let userPicked = false;
+  document.addEventListener('click', (e) => {
+    if (e.isTrusted && e.target.closest && e.target.closest('.selectAvatar, .chooseAvatar')) userPicked = true;
+  }, true);
+  window.__avatarPick = setInterval(() => {
+    const current = document.querySelector('.infosUsers .user .avatar .av');
+    if (userPicked || (current && current.classList.contains(`avt${n}`))) {
+      clearInterval(window.__avatarPick);
+      return;
+    }
+    const list = document.querySelector('.chooseAvatar');
+    if (shown(list)) {
+      const item = list.querySelectorAll('.avatars li')[n];
+      if (!item) return;
+      if (!item.classList.contains('selected')) return item.click();
+      const ok = list.closest('.content') && list.closest('.content').querySelector('button.ic-yes');
+      if (ok) ok.click();
+      return;
+    }
+    const pencil = document.querySelector('button.selectAvatar');
+    if (shown(pencil)) pencil.click();
+  }, 300);
+}
+
 // After Play, Gartic plays its own video ad (served from gartic.io, so the ad
 // blocker can't stop it) when its "prerollPlays" counter in localStorage is a
 // multiple of 3, which includes 0 in every fresh panel. The counter only goes
@@ -81,9 +111,10 @@ function autoSkipAds() {
 }
 contextBridge.executeInMainWorld({ func: autoSkipAds });
 
-// The dashboard answers with this player's name.
-ipcRenderer.on('set-name', (_e, name) => {
+// The dashboard answers with this player's name and avatar number.
+ipcRenderer.on('set-name', (_e, name, avatar) => {
   if (typeof name !== 'string' || !name) return;
   contextBridge.executeInMainWorld({ func: watchName, args: [name] });
+  if (Number.isInteger(avatar) && avatar >= 0) contextBridge.executeInMainWorld({ func: pickAvatar, args: [avatar] });
 });
 ipcRenderer.sendToHost('need-name');

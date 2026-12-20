@@ -95,6 +95,15 @@ function nextName() {
   for (let k = 1; ; k++) if (!used.has(`Player${k}`)) return `Player${k}`;
 }
 
+// A random Gartic avatar (0-36) that no open player has, if one is left.
+const AVATAR_COUNT = 37;
+function randomAvatar() {
+  const used = new Set(players.map((p) => p.avatar));
+  const free = [...Array(AVATAR_COUNT).keys()].filter((a) => !used.has(a));
+  const pool = free.length ? free : [...Array(AVATAR_COUNT).keys()];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 function layout() {
   const showAdd = !single && players.length < MAX_PLAYERS;
   const n = players.length + (showAdd ? 1 : 0);
@@ -143,7 +152,7 @@ function createPlayer(name) {
   $('tabs').appendChild(tab);
 
   // Panels can be closed, so look up the current position instead of keeping an index.
-  const player = { name, panel, view, tab };
+  const player = { name, avatar: randomAvatar(), panel, view, tab };
   const index = () => players.indexOf(player);
   tab.onclick = () => show(index());
   panel.querySelector('.big').onclick = () =>
@@ -151,9 +160,9 @@ function createPlayer(name) {
   panel.querySelector('.reload').onclick = () => view.reload();
   panel.querySelector('.leave').onclick = () => closePlayer(player);
 
-  // The page's preload asks for its name as soon as the page starts loading.
+  // The page's preload asks for its name and avatar as soon as the page starts loading.
   view.addEventListener('ipc-message', (e) => {
-    if (e.channel === 'need-name') view.send('set-name', name);
+    if (e.channel === 'need-name') view.send('set-name', name, player.avatar);
   });
   view.addEventListener('dom-ready', () => {
     view.setAudioMuted(true);
