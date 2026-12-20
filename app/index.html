@@ -32,6 +32,27 @@
   </header>
   <nav id="tabs"></nav>
   <main id="grid"></main>
+  <div id="drawBox" class="hidden">
+    <div class="drawCard">
+      <div class="drawHead"><b id="drawTitle">Draw</b><span class="grow"></span>
+        <button id="drawPick">Choose image…</button></div>
+      <div id="drawDrop">
+        <canvas id="drawPreview" width="767" height="448" title="Scroll to zoom, drag to move, double-click to show the whole picture"></canvas>
+        <div id="drawHint">Drop an image here, paste one (Ctrl+V) or choose a file</div>
+      </div>
+      <div class="drawFoot">
+        <label title="Edges: the outlines in black. Mosaic: the picture itself in colour, as squares.">Style
+          <select id="drawStyle"><option value="mosaic" selected>Mosaic</option><option value="edges">Edges</option></select></label>
+        <label title="Edges: higher keeps weaker edges and shorter lines. Mosaic: more colours.">Detail
+          <input id="drawDetail" type="range" min="1" max="100" value="45"></label>
+        <span id="drawInfo"></span><span class="grow"></span>
+        <button id="drawCancel">Cancel</button>
+        <button id="drawGo" class="primary" disabled>Draw</button>
+      </div>
+    </div>
+    <input id="drawFile" type="file" accept="image/*" hidden>
+  </div>
+  <script src="edges.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

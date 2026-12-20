@@ -4,7 +4,7 @@ body { display: flex; flex-direction: column; }
 header { display: flex; gap: 16px; align-items: center; padding: 8px 12px; background: #16214a; border-bottom: 1px solid #26346b; }
 .group { display: flex; gap: 6px; align-items: center; }
 .grow { flex: 1; }
-input, button { font: inherit; color: inherit; background: #0e1630; border: 1px solid #33437f; border-radius: 6px; padding: 6px 8px; }
+input, button, select { font: inherit; color: inherit; background: #0e1630; border: 1px solid #33437f; border-radius: 6px; padding: 6px 8px; }
 #link { width: 300px; }
 #count { width: 56px; }
 #prefix { width: 140px; }
@@ -44,3 +44,16 @@ nav#tabs button.add-tab { border-style: dashed; font-weight: 600; }
 nav#tabs button.add-tab:disabled { opacity: 0.4; cursor: default; }
 #delay, #chatterCount { width: 56px; }
 #chatterCount:disabled { opacity: 0.5; }
+.panel .bar button.draw.drawing { background: #b3261e; border-color: #b3261e; }
+
+/* "Draw from an image" window. */
+#drawBox { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(5, 9, 25, 0.7); }
+#drawBox.hidden { display: none; }
+.drawCard { display: flex; flex-direction: column; gap: 10px; width: min(820px, 92vw); padding: 14px; background: #16214a; border: 1px solid #33437f; border-radius: 10px; }
+.drawHead, .drawFoot { display: flex; gap: 8px; align-items: center; }
+#drawDrop { position: relative; border: 2px dashed #33437f; border-radius: 8px; background: #fff; }
+#drawDrop.over { border-color: #f0b429; }
+#drawPreview { display: block; width: 100%; height: auto; cursor: grab; }
+#drawPreview:active { cursor: grabbing; }
+#drawHint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #5a6aa8; font-size: 15px; pointer-events: none; }
+#drawInfo { color: #aab4d6; }

@@ -61,6 +61,99 @@ const reportScript = `(async () => {
   return 'no-question';
 })()`;
 
+// Draws a plan: groups of lines, each group with its own pen colour, pen
+// size, speed and pause before each line (see imageToPlan in edges.js). Lines
+// are lists of [x, y] points in Gartic's 767x448 board coordinates.
+//
+// The pen is used the way a mouse would: press on the board, move, let go.
+// Gartic listens for the press on #events and for moves and the release on
+// the whole page, and reads the position from clientX/clientY against the
+// board's on-screen box. It lets you draw while #events shows the crosshair
+// cursor, so that is how "your turn" is checked, also between lines. Colour
+// and size are set with Gartic's own colour picker and size slider.
+//
+// While it draws, real mouse events in this page are blocked: a real mouse
+// moving over the board would otherwise add straight lines to the drawing.
+// Setting window.__drawStop stops it after the current line.
+const PIECE_PX = 250; // longest piece of line drawn without lifting the pen
+const drawScript = (plan) => `(async () => {
+  const board = document.querySelector('#canvas #events');
+  const canvas = [...document.querySelectorAll('#canvas #drawing canvas')].pop();
+  if (!board || !canvas || !canvas.getClientRects().length) return 'no-board';
+  const myTurn = () => board.style.cursor === 'crosshair';
+  if (!myTurn()) return 'not-your-turn';
+  if (window.__drawing) return 'busy';
+  window.__drawing = true;
+  window.__drawStop = false;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const block = (e) => { if (e.isTrusted) { e.stopImmediatePropagation(); e.preventDefault(); } };
+  const types = ['mousedown', 'mousemove', 'mouseup', 'click'];
+  types.forEach((t) => window.addEventListener(t, block, true));
+  const setInput = (el, value) => {
+    if (!el || el.value === String(value)) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(value));
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const fire = (target, type, [x, y], buttons) => {
+    const r = canvas.getBoundingClientRect();
+    target.dispatchEvent(new MouseEvent(type, {
+      bubbles: true, cancelable: true, view: window, button: 0, buttons,
+      clientX: r.left + (x * r.width) / 767, clientY: r.top + (y * r.height) / 448,
+    }));
+  };
+  try {
+    for (const group of ${JSON.stringify(plan)}) {
+      if (window.__drawStop || !myTurn()) return 'stopped';
+      setInput(document.querySelector('.size input[name="size"]'), group.size);
+      setInput(document.getElementById('colorRangeInput'), group.color);
+      await sleep(rand(300, 600)); // a moment to "pick" the colour
+      // The pen moves in 4 px steps at about group.speed board pixels a
+      // second (each line a little faster or slower), with a short random
+      // pause before each line. The pace is kept by the clock, not by fixed
+      // waits: the page's own work for every move takes time too, and fixed
+      // waits made drawings take twice as long as planned. Long lines are
+      // lifted and put down again every ${PIECE_PX} px, as Gartic redraws a
+      // whole line on every move and slows down on long ones.
+      for (const line of group.lines) {
+        if (window.__drawStop || !myTurn()) return 'stopped';
+        await sleep(rand(group.pause[0], group.pause[1]));
+        const speed = group.speed * rand(0.85, 1.15);
+        const t0 = performance.now();
+        let travelled = 0, piece = 0, at = line[0];
+        fire(board, 'mousedown', at, 1);
+        if (line.length === 1) fire(document, 'mousemove', [at[0] + 0.5, at[1]], 1); // a dot
+        for (let i = 1; i < line.length; i++) {
+          const [x0, y0] = at, [x1, y1] = line[i];
+          const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 4));
+          const step = Math.hypot(x1 - x0, y1 - y0) / steps;
+          for (let s = 1; s <= steps; s++) {
+            const p = [x0 + ((x1 - x0) * s) / steps, y0 + ((y1 - y0) * s) / steps];
+            fire(document, 'mousemove', p, 1);
+            travelled += step;
+            piece += step;
+            if (piece >= ${PIECE_PX}) {
+              fire(document, 'mouseup', p, 0);
+              fire(board, 'mousedown', p, 1);
+              piece = 0;
+            }
+            const ahead = t0 + (travelled / speed) * 1000 - performance.now();
+            if (ahead > 1) await sleep(ahead);
+            else if (s % 8 === 0) await sleep(0); // behind: still let the page breathe
+          }
+          at = line[i];
+        }
+        fire(document, 'mouseup', at, 0);
+      }
+    }
+    return 'done';
+  } finally {
+    types.forEach((t) => window.removeEventListener(t, block, true));
+    window.__drawing = false;
+  }
+})()`;
+
 // Runs code in a player's page. A page that hasn't loaded yet makes
 // executeJavaScript throw right away, so turn that into a normal failure.
 async function run(view, code, fallback) {
@@ -151,6 +244,7 @@ function createPlayer(name) {
   const panel = document.createElement('div');
   panel.className = 'panel';
   panel.innerHTML = `<div class="bar"><span class="name"></span>
+    <button class="draw" title="Draw a picture on the board (on this player's turn)">✎</button>
     <button class="big" title="Show only this player">⤢</button>
     <button class="reload" title="Reload">↻</button>
     <button class="leave" title="Leave the room with the game's ✕ and close this panel">✕</button></div>`;
@@ -176,6 +270,7 @@ function createPlayer(name) {
   panel.querySelector('.big').onclick = () =>
     single && active === index() ? ((single = false), layout()) : show(index());
   panel.querySelector('.reload').onclick = () => view.reload();
+  panel.querySelector('.draw').onclick = () => (player.drawing ? stopDrawing(player) : openDrawBox(player));
   panel.querySelector('.leave').onclick = () => closePlayer(player);
 
   // The page's preload asks for its name and avatar as soon as the page starts loading.
@@ -313,6 +408,184 @@ async function reportAll() {
     : `Reported by ${ok}/${players.length}`;
   $('report').disabled = !players.length;
 }
+
+// --- Draw from an image ---
+// A panel's ✎ opens this window: drop, paste or choose a picture, see the
+// lines that will be drawn, frame it (scroll to zoom, drag to move,
+// double-click to fit), pick a Style (outlines or a colour mosaic), set
+// Detail, press Draw. Everything runs here,
+// nothing is uploaded anywhere.
+let drawFor = null; // the player the window is open for
+let drawImg = null;
+let drawView = null; // where the picture sits on the board (see fitView in edges.js)
+let drawPlan = []; // groups of lines, each with its pen colour and size (see imageToPlan in edges.js)
+let previewTimer = null;
+
+function openDrawBox(player) {
+  drawFor = player;
+  $('drawTitle').textContent = `Draw on ${player.name}'s board`;
+  $('drawBox').classList.remove('hidden');
+  if (drawImg) updatePreview(); // keep the last picture, handy for a retry
+}
+
+function closeDrawBox() {
+  $('drawBox').classList.add('hidden');
+  drawFor = null;
+}
+
+function loadDrawImage(file) {
+  if (!file || !/^image\//.test(file.type)) return;
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(img.src);
+    drawImg = img;
+    drawView = fitView(img);
+    updatePreview();
+  };
+  img.onerror = () => ($('drawInfo').textContent = "Can't read this image");
+  img.src = URL.createObjectURL(file);
+}
+
+// The picture faintly under the lines, so you can see what you frame. While
+// you zoom or drag (quick), only the picture is shown and the lines follow
+// once you stop for a moment, as finding them takes a few hundred ms.
+function updatePreview(quick) {
+  const ctx = $('drawPreview').getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 767, 448);
+  $('drawHint').style.display = drawImg ? 'none' : '';
+  if (!drawImg) return;
+  const v = drawView;
+  ctx.globalAlpha = quick ? 0.5 : 0.18;
+  ctx.drawImage(drawImg, v.x, v.y, drawImg.naturalWidth * v.s, drawImg.naturalHeight * v.s);
+  ctx.globalAlpha = 1;
+  clearTimeout(previewTimer);
+  if (quick) {
+    previewTimer = setTimeout(() => updatePreview(false), 250);
+    return;
+  }
+  const style = $('drawStyle').value;
+  drawPlan = imageToPlan(drawImg, style, parseInt($('drawDetail').value, 10), drawView);
+  if (style === 'mosaic') {
+    // The mosaic covers the picture, so show it on clean white, as the board will look.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 767, 448);
+  }
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const group of drawPlan) {
+    ctx.strokeStyle = group.color;
+    ctx.lineWidth = group.size;
+    for (const line of group.lines) {
+      ctx.beginPath();
+      line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      if (line.length === 1) ctx.lineTo(line[0][0] + 0.5, line[0][1]);
+      ctx.stroke();
+    }
+  }
+  const lines = drawPlan.reduce((n, g) => n + g.lines.length, 0);
+  const colours = style === 'mosaic' ? `, ${drawPlan.length} colours` : '';
+  $('drawInfo').textContent = `${lines} lines${colours}, about ${Math.ceil(planTime(drawPlan))} s to draw`;
+  $('drawGo').disabled = !lines;
+}
+
+const DRAW_RESULTS = {
+  done: 'drawing finished',
+  stopped: 'drawing stopped',
+  'not-your-turn': "it's not this player's turn to draw",
+  'no-board': 'no drawing board (not in a game?)',
+  busy: 'already drawing',
+  error: "couldn't draw (page not ready?)",
+};
+
+async function drawOn(player, plan) {
+  const btn = player.panel.querySelector('.draw');
+  player.drawing = true;
+  btn.classList.add('drawing');
+  btn.textContent = '■';
+  btn.title = 'Stop drawing';
+  $('status').textContent = `${player.name}: drawing…`;
+  const r = await run(player.view, drawScript(plan), 'error');
+  player.drawing = false;
+  btn.classList.remove('drawing');
+  btn.textContent = '✎';
+  btn.title = "Draw a picture on the board (on this player's turn)";
+  $('status').textContent = `${player.name}: ${DRAW_RESULTS[r] || r}`;
+}
+
+function stopDrawing(player) {
+  run(player.view, 'window.__drawStop = true', null);
+}
+
+$('drawPick').onclick = () => $('drawFile').click();
+$('drawFile').addEventListener('change', () => {
+  loadDrawImage($('drawFile').files[0]);
+  $('drawFile').value = '';
+});
+$('drawDetail').addEventListener('input', () => drawImg && updatePreview(true));
+$('drawStyle').addEventListener('change', () => drawImg && updatePreview());
+
+// Framing in the preview: scroll to zoom around the pointer, drag to move,
+// double-click to show the whole picture again.
+const preview = $('drawPreview');
+const boardPoint = (e) => {
+  const r = preview.getBoundingClientRect();
+  return [((e.clientX - r.left) * 767) / r.width, ((e.clientY - r.top) * 448) / r.height];
+};
+preview.addEventListener('wheel', (e) => {
+  if (!drawImg) return;
+  e.preventDefault();
+  const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+  const [bx, by] = boardPoint(e);
+  drawView = { s: drawView.s * f, x: bx - (bx - drawView.x) * f, y: by - (by - drawView.y) * f };
+  updatePreview(true);
+}, { passive: false });
+let dragFrom = null;
+preview.addEventListener('mousedown', (e) => {
+  if (drawImg) dragFrom = boardPoint(e);
+});
+document.addEventListener('mousemove', (e) => {
+  if (!dragFrom) return;
+  const [bx, by] = boardPoint(e);
+  drawView = { ...drawView, x: drawView.x + bx - dragFrom[0], y: drawView.y + by - dragFrom[1] };
+  dragFrom = [bx, by];
+  updatePreview(true);
+});
+document.addEventListener('mouseup', () => (dragFrom = null));
+preview.addEventListener('dblclick', () => {
+  if (!drawImg) return;
+  drawView = fitView(drawImg);
+  updatePreview(true);
+});
+$('drawCancel').onclick = closeDrawBox;
+$('drawGo').onclick = () => {
+  const player = drawFor;
+  closeDrawBox();
+  if (player && players.includes(player) && drawPlan.length) drawOn(player, drawPlan);
+};
+// A file dropped anywhere else would make the window open that file instead of the app.
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => e.preventDefault());
+const drop = $('drawDrop');
+drop.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  drop.classList.add('over');
+});
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  drop.classList.remove('over');
+  loadDrawImage([...e.dataTransfer.files].find((f) => /^image\//.test(f.type)));
+});
+document.addEventListener('paste', (e) => {
+  if ($('drawBox').classList.contains('hidden')) return;
+  const item = [...e.clipboardData.items].find((i) => /^image\//.test(i.type));
+  if (item) loadDrawImage(item.getAsFile());
+});
+document.addEventListener('keydown', (e) => {
+  if ($('drawBox').classList.contains('hidden')) return;
+  if (e.key === 'Escape') closeDrawBox();
+  if (e.key === 'Enter' && !$('drawGo').disabled) $('drawGo').click();
+});
 
 $('start').onclick = start;
 $('report').onclick = reportAll;
