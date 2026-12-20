@@ -57,11 +57,28 @@ const EXTRA_AD_HOSTS = [
   'id5-sync.com', 'id5-tech.io', 'creativecdn.com', 'affec.tv', 'atmtd.com', 'hyth.io', 'adform.net',
 ];
 let blocker = null;
+let firstBlocked = false;
 const pendingSessions = [];
+const BLOCKER_PRELOAD = require.resolve('@ghostery/adblocker-electron-preload');
 function blockAds(s) {
   if (s === session.defaultSession) return; // the dashboard itself
   if (!blocker) return void pendingSessions.push(s);
-  try { blocker.enableBlockingInSession(s); } catch (e) { log('adblock enable failed', e && e.message); }
+  try {
+    if (!firstBlocked) {
+      // Also sets up the app-wide IPC handlers for hiding ad elements.
+      blocker.enableBlockingInSession(s);
+      firstBlocked = true;
+      return;
+    }
+    // enableBlockingInSession registers those IPC handlers again for every
+    // session and throws from the second one on, before it blocks anything,
+    // so later sessions are hooked up here directly.
+    s.registerPreloadScript({ type: 'frame', filePath: BLOCKER_PRELOAD });
+    s.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, blocker.onHeadersReceived);
+    s.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, blocker.onBeforeRequest);
+  } catch (e) {
+    log('adblock enable failed', e && e.message);
+  }
 }
 app.on('session-created', blockAds);
 const blockerReady = ElectronBlocker.fromPrebuiltAdsAndTracking(fetch, {
