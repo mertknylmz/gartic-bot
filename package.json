@@ -10,6 +10,7 @@
     "setup": "npx playwright install chromium"
   },
   "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
     "playwright": "^1.49.0",
     "ws": "^8.18.0"
   },

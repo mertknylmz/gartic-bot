@@ -14,6 +14,7 @@ A small Electron app that opens several Gartic.io players in **one window**. Eac
 - **+** tile at the end of the grid (and a **+** at the end of the tabs in Single view): opens one more player in the same lobby with the next free name
 - Zoom slider for all panels
 - Sound muted automatically
+- Ads blocked in the panels (ad + tracker lists, downloaded on first start and cached in `app/adblock-engine.bin`); PLAY goes straight into the room without the video ad
 
 ## Requirements
 
@@ -61,7 +62,7 @@ In the window that opens:
 2. Enter the number of players in the box next to it (1–15).
 3. Optional: type a name in the **Name** box (up to 14 characters). Players are then named `Name1`, `Name2`, `Name3`, … instead of using `names.txt`. Leave it empty to use `names.txt`.
 4. Click **Start**.
-5. Names are filled in automatically. Panels that are showing an ad get their name once the ad finishes, so give them a few seconds.
+5. Names are filled in automatically within a couple of seconds.
 6. Click **PLAY** in each panel (and pass any "are you human" check yourself if one appears).
 7. Type in the message box in the middle and press Enter: the message is sent from every player. Each player waits a random time between 0 and the **Delay** value (in seconds) before sending, so they don't all write at once.
 
@@ -77,7 +78,7 @@ npm start -- https://gartic.io/ABC123 4
 
 | Problem | Fix |
 | --- | --- |
-| A panel's name stays `User1234` | Wait for the ad to finish; if it still doesn't change, press that panel's ↻ button. |
+| A panel's name stays `User1234` | Press that panel's ↻ button. |
 | A panel is blank or stuck | Reload it with ↻. |
 | I want to change a name by hand | Just type in the box; the automatic name stops for that panel as soon as you type. |
 | The app doesn't open / closes right away | Check `app/startup.log`, which shows where it stopped. Try running `npm install` again. |

@@ -31,3 +31,4 @@ names.txt
 
 # App debug log
 app/startup.log
+app/adblock-engine.bin
