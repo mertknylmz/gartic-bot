@@ -41,7 +41,7 @@ app.disableHardwareAcceleration();
 
 const args = process.argv.slice(2);
 const link = args.find((a) => /^https?:\/\//i.test(a)) || '';
-const count = parseInt(args.find((a) => /^\d+$/.test(a)) || '4', 10);
+const count = parseInt(args.find((a) => /^\d+$/.test(a)) || '1', 10);
 
 // --- Ad blocking in the players' pages (EasyList-based ad + tracker lists) ---
 // The lists are downloaded once and cached in app/adblock-engine.bin, so later

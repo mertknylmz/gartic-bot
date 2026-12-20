@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 const NAME_MAX = 18; // Gartic's name box limit
 
 $('link').value = cfg.link || '';
-$('count').value = cfg.count || 4;
+$('count').value = cfg.count || 1;
 
 let players = [];
 let single = false;
@@ -334,7 +334,7 @@ function start() {
     return;
   }
   link = value;
-  const n = Math.max(1, Math.min(MAX_PLAYERS, parseInt($('count').value, 10) || 4));
+  const n = Math.max(1, Math.min(MAX_PLAYERS, parseInt($('count').value, 10) || 1));
 
   $('grid').innerHTML = '';
   $('tabs').innerHTML = '';

@@ -27,20 +27,20 @@
 
 const BOARD_W = 767; // Gartic's drawing board, in its own coordinates
 const BOARD_H = 448;
-const PEN_PX_PER_S = 350; // how fast the bot moves the pen (see drawScript in renderer.js)
-const LINE_PAUSE_S = 0.15; // its average pause before each line
-const MAX_SECONDS = 45; // longest drawing; a Gartic turn lasts well over that
+const PEN_PX_PER_S = 858; // how fast the bot moves the pen (see drawScript in renderer.js)
+const LINE_PAUSE_S = 0.061; // its average pause before each line
+const MAX_SECONDS = 18.3; // longest drawing; a Gartic turn lasts well over that
 const EDGE_PEN = 2; // pen size for outlines (Gartic's slider: 1-50)
-const MOSAIC_PX_PER_S = 600; // painting the squares: a brush moves faster than a pencil
-const MOSAIC_PAUSE_MS = [20, 60]; // between rows
+const MOSAIC_PX_PER_S = 1470; // painting the squares: a brush moves faster than a pencil
+const MOSAIC_PAUSE_MS = [8, 24]; // between rows
 const COLOUR_SWITCH_S = 0.45; // picking another colour
-const MOSAIC_SECONDS = 50;
+const MOSAIC_SECONDS = 20.4;
 
 // The whole plan for a picture in the chosen style ("edges" or "mosaic").
 function imageToPlan(img, style, detail, view = fitView(img)) {
   if (style === 'mosaic') return imageToMosaic(img, detail, view);
   const lines = imageToStrokes(img, detail, view);
-  return lines.length ? [{ color: '#000000', size: EDGE_PEN, speed: PEN_PX_PER_S, pause: [80, 220], lines }] : [];
+  return lines.length ? [{ color: '#000000', size: EDGE_PEN, speed: PEN_PX_PER_S, pause: [32, 90], lines }] : [];
 }
 
 // Seconds a plan takes to draw.
