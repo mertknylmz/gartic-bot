@@ -12,34 +12,6 @@ let single = false;
 let active = 0;
 
 // --- Scripts that run inside a player's page ---
-// Installs a watcher inside the page that keeps our name in the box. Gartic
-// puts its own User#### name there whenever it (re)draws the box, which can be
-// long after load when an ad plays first, so the watcher never gives up. It
-// stops for good once you type in the box yourself.
-const fillNameScript = (name) => `(() => {
-  if (window.__nameWatch) return 'already';
-  const name = ${JSON.stringify(name)};
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  let userEdited = false;
-  let scrolled = false;
-  document.addEventListener('keydown', (e) => {
-    if (e.isTrusted && e.target.closest && e.target.closest('.nick')) userEdited = true;
-  }, true);
-  window.__nameWatch = setInterval(() => {
-    if (userEdited) return clearInterval(window.__nameWatch);
-    const box = document.querySelector('.nick input[type="text"]');
-    if (!box || !box.offsetParent) return;
-    if (box.value !== name) {
-      set.call(box, name);
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-      box.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    const play = document.querySelector('button.ic-playHome');
-    if (play && !scrolled) { play.scrollIntoView({ block: 'center' }); scrolled = true; }
-  }, 500);
-  return 'installed';
-})()`;
-
 const sendScript = (text) => `(() => {
   const boxes = [...document.querySelectorAll('input[type="text"], input:not([type]), textarea')]
     .filter((e) => e.offsetParent && !e.closest('.nick'));
@@ -160,6 +132,8 @@ function createPlayer(name) {
   const view = document.createElement('webview');
   // A fresh in-memory session per player, like a separate incognito window.
   view.setAttribute('partition', `gartic-${Date.now()}-${sessionSeq++}`);
+  // Keeps our name in Gartic's name box from the start (see webview-preload.js).
+  view.setAttribute('preload', new URL('webview-preload.js', location.href).href);
   view.setAttribute('src', link);
   panel.appendChild(view);
   $('grid').appendChild(panel);
@@ -177,15 +151,13 @@ function createPlayer(name) {
   panel.querySelector('.reload').onclick = () => view.reload();
   panel.querySelector('.leave').onclick = () => closePlayer(player);
 
-  view.addEventListener('dom-ready', async () => {
+  // The page's preload asks for its name as soon as the page starts loading.
+  view.addEventListener('ipc-message', (e) => {
+    if (e.channel === 'need-name') view.send('set-name', name);
+  });
+  view.addEventListener('dom-ready', () => {
     view.setAudioMuted(true);
     view.setZoomFactor(parseFloat($('zoom').value));
-    // Retry until the page accepts the watcher (it can be busy during an ad).
-    for (let t = 0; t < 30; t++) {
-      const r = await run(view, fillNameScript(name), 'error');
-      if (r !== 'error') break;
-      await new Promise((res) => setTimeout(res, 1000));
-    }
   });
 
   players.push(player);
