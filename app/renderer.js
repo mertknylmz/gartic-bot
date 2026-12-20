@@ -103,9 +103,40 @@ const drawScript = (plan) => `(async () => {
       clientX: r.left + (x * r.width) / 767, clientY: r.top + (y * r.height) / 448,
     }));
   };
+  // Selects Gartic's bucket (toolbar item #op7), clicks once inside each area,
+  // then selects the pen (#op0) again. The bucket fills on mousedown.
+  const clickTool = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el) return false;
+    el.click();
+    return true;
+  };
+  let bucketOn = false;
+  const bucketFill = async (group) => {
+    if (!bucketOn) {
+      if (!clickTool(${JSON.stringify(BUCKET_TOOL)})) return 'no-bucket';
+      bucketOn = true;
+      await sleep(rand(200, 350));
+    }
+    setInput(document.getElementById('colorRangeInput'), group.color);
+    await sleep(rand(300, 600));
+    for (const point of group.points) {
+      if (window.__drawStop || !myTurn()) return 'stopped';
+      await sleep(rand(120, 260));
+      fire(board, 'mousedown', point, 1);
+      fire(document, 'mouseup', point, 0);
+    }
+    return 'ok';
+  };
+  let fillResult = 'ok';
   try {
     for (const group of ${JSON.stringify(plan)}) {
       if (window.__drawStop || !myTurn()) return 'stopped';
+      if (group.type === 'fill') {
+        fillResult = await bucketFill(group);
+        if (fillResult === 'stopped') return 'stopped';
+        continue;
+      }
       setInput(document.querySelector('.size input[name="size"]'), group.size);
       setInput(document.getElementById('colorRangeInput'), group.color);
       await sleep(rand(300, 600)); // a moment to "pick" the colour
@@ -147,8 +178,9 @@ const drawScript = (plan) => `(async () => {
         fire(document, 'mouseup', at, 0);
       }
     }
-    return 'done';
+    return fillResult === 'no-bucket' ? 'done-no-bucket' : 'done';
   } finally {
+    if (bucketOn) clickTool(${JSON.stringify(PEN_TOOL)});
     types.forEach((t) => window.removeEventListener(t, block, true));
     window.__drawing = false;
   }
@@ -465,7 +497,9 @@ function updatePreview(quick) {
     return;
   }
   const style = $('drawStyle').value;
-  drawPlan = imageToPlan(drawImg, style, parseInt($('drawDetail').value, 10), drawView);
+  $('drawFillLabel').style.display = style === 'mosaic' ? 'none' : '';
+  const fill = style !== 'mosaic' && ($('drawFill').checked || EDGE_BUCKET_FILL);
+  drawPlan = imageToPlan(drawImg, style, parseInt($('drawDetail').value, 10), drawView, fill);
   if (style === 'mosaic') {
     // The mosaic covers the picture, so show it on clean white, as the board will look.
     ctx.fillStyle = '#fff';
@@ -473,6 +507,19 @@ function updatePreview(quick) {
   }
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const group of drawPlan) {
+    if (group.type === 'fill') {
+      // Mark where the bucket will click, in the colour it will use.
+      ctx.fillStyle = group.color;
+      ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1;
+      for (const [x, y] of group.points) {
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      continue;
+    }
     ctx.strokeStyle = group.color;
     ctx.lineWidth = group.size;
     for (const line of group.lines) {
@@ -484,12 +531,15 @@ function updatePreview(quick) {
   }
   const lines = drawPlan.reduce((n, g) => n + g.lines.length, 0);
   const colours = style === 'mosaic' ? `, ${drawPlan.length} colours` : '';
-  $('drawInfo').textContent = `${lines} lines${colours}, about ${Math.ceil(planTime(drawPlan))} s to draw`;
+  const fills = drawPlan.reduce((n, g) => n + (g.type === 'fill' ? g.points.length : 0), 0);
+  const fillInfo = fill ? `, ${fills} fills` : '';
+  $('drawInfo').textContent = `${lines} lines${colours}${fillInfo}, about ${Math.ceil(planTime(drawPlan))} s to draw`;
   $('drawGo').disabled = !lines;
 }
 
 const DRAW_RESULTS = {
   done: 'drawing finished',
+  'done-no-bucket': "drawing finished, but Gartic's bucket tool was not found, so nothing was filled",
   stopped: 'drawing stopped',
   'not-your-turn': "it's not this player's turn to draw",
   'no-board': 'no drawing board (not in a game?)',
@@ -523,6 +573,7 @@ $('drawFile').addEventListener('change', () => {
 });
 $('drawDetail').addEventListener('input', () => drawImg && updatePreview(true));
 $('drawStyle').addEventListener('change', () => drawImg && updatePreview());
+$('drawFill').addEventListener('change', () => drawImg && updatePreview());
 
 // Framing in the preview: scroll to zoom around the pointer, drag to move,
 // double-click to show the whole picture again.

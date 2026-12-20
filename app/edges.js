@@ -27,26 +27,157 @@
 
 const BOARD_W = 767; // Gartic's drawing board, in its own coordinates
 const BOARD_H = 448;
-const PEN_PX_PER_S = 858; // how fast the bot moves the pen (see drawScript in renderer.js)
-const LINE_PAUSE_S = 0.061; // its average pause before each line
-const MAX_SECONDS = 18.3; // longest drawing; a Gartic turn lasts well over that
+const PEN_PX_PER_S = 764; // how fast the bot moves the pen (see drawScript in renderer.js)
+const LINE_PAUSE_S = 0.0685; // its average pause before each line
+const MAX_SECONDS = 20.6; // longest drawing; a Gartic turn lasts well over that
 const EDGE_PEN = 2; // pen size for outlines (Gartic's slider: 1-50)
-const MOSAIC_PX_PER_S = 1470; // painting the squares: a brush moves faster than a pencil
-const MOSAIC_PAUSE_MS = [8, 24]; // between rows
+const MOSAIC_PX_PER_S = 1308; // painting the squares: a brush moves faster than a pencil
+const MOSAIC_PAUSE_MS = [9, 27]; // between rows
 const COLOUR_SWITCH_S = 0.45; // picking another colour
-const MOSAIC_SECONDS = 20.4;
+const MOSAIC_SECONDS = 22.9;
+
+// Edges only: bucket fill after the outlines. Off unless the drawing window's
+// "Bucket fill" box is ticked, or this is set to true to turn it on by default.
+let EDGE_BUCKET_FILL = false;
+const FILL_GAP_PX = 14; // join a line's end to its start when they are this close
+const FILL_MIN_AREA = 120; // skip enclosed areas smaller than this many pixels
+const FILL_MAX = 20; // at most this many bucket clicks, largest areas first
+const FILL_CLICK_S = 0.35; // estimated time of one bucket click
+// Gartic.io toolbar: li#op0 is the pen, li#op7 is the bucket (tool type 7 calls "balde").
+const BUCKET_TOOL = '#tools li#op7';
+const PEN_TOOL = '#tools li#op0';
 
 // The whole plan for a picture in the chosen style ("edges" or "mosaic").
-function imageToPlan(img, style, detail, view = fitView(img)) {
+// fill: edges only, add bucket fills after the outlines (defaults to EDGE_BUCKET_FILL).
+function imageToPlan(img, style, detail, view = fitView(img), fill = EDGE_BUCKET_FILL) {
   if (style === 'mosaic') return imageToMosaic(img, detail, view);
-  const lines = imageToStrokes(img, detail, view);
-  return lines.length ? [{ color: '#000000', size: EDGE_PEN, speed: PEN_PX_PER_S, pause: [32, 90], lines }] : [];
+  let lines = imageToStrokes(img, detail, view);
+  if (!lines.length) return [];
+  const plan = [{ color: '#000000', size: EDGE_PEN, speed: PEN_PX_PER_S, pause: [36, 101], lines }];
+  if (!fill) return plan;
+  lines = closeContours(lines);
+  plan[0].lines = lines;
+  return plan.concat(bucketFillPlan(img, lines, view));
+}
+
+// Joins the end of a line back to its start when the two are close, so a
+// nearly closed outline becomes closed and a bucket fill stays inside it.
+// Lines whose ends are far apart are left open: joining them would draw a
+// long straight line across the picture.
+function closeContours(lines) {
+  return lines.map((line) => {
+    if (line.length < 3) return line;
+    const a = line[0], b = line[line.length - 1];
+    const gap = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (gap > 0.5 && gap <= FILL_GAP_PX && length(line) > gap * 3) return [...line, [a[0], a[1]]];
+    return line;
+  });
+}
+
+// Bucket fills for the areas enclosed by the outlines, coloured from the picture.
+// Areas that reach the edge of the board are outside the outlines and are skipped.
+// Each result is a plan group { type: 'fill', color, points, lines: [] }.
+function bucketFillPlan(img, lines, view) {
+  const w = BOARD_W, h = BOARD_H;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = EDGE_PEN;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const line of lines) {
+    ctx.beginPath();
+    line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    if (line.length === 1) ctx.lineTo(line[0][0] + 0.5, line[0][1]);
+    ctx.stroke();
+  }
+  const px = ctx.getImageData(0, 0, w, h).data;
+  const wall = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) if (px[i * 4] < 200) wall[i] = 1;
+
+  const label = new Int32Array(w * h).fill(-1);
+  const stack = [];
+  // Areas connected to the border of the board are outside: label 0.
+  const outside = [];
+  for (let x = 0; x < w; x++) outside.push(x, x + (h - 1) * w);
+  for (let y = 0; y < h; y++) outside.push(y * w, w - 1 + y * w);
+  for (const i of outside) if (!wall[i] && label[i] < 0) { label[i] = 0; stack.push(i); }
+  const spread = (id) => {
+    while (stack.length) {
+      const i = stack.pop();
+      const x = i % w;
+      const next = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < w * (h - 1) ? i + w : -1];
+      for (const j of next) if (j >= 0 && !wall[j] && label[j] < 0) { label[j] = id; stack.push(j); }
+    }
+  };
+  spread(0);
+
+  const regions = [];
+  let id = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (wall[i] || label[i] >= 0) continue;
+    id++;
+    label[i] = id;
+    stack.push(i);
+    spread(id);
+    regions.push({ id, pixels: [] });
+  }
+  for (let i = 0; i < w * h; i++) if (label[i] > 0) regions[label[i] - 1].pixels.push(i);
+
+  const [r, g, b] = toChannels(img, w, h, view);
+  const fills = [];
+  for (const region of regions) {
+    if (region.pixels.length < FILL_MIN_AREA) continue;
+    // A point well inside the area: the pixel farthest from its border.
+    const inside = new Set(region.pixels);
+    const dist = new Map();
+    let frontier = [];
+    for (const i of region.pixels) {
+      const x = i % w;
+      const near = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w];
+      if (near.some((j) => !inside.has(j))) { dist.set(i, 1); frontier.push(i); }
+    }
+    let best = region.pixels[0], bestD = 0, d = 1;
+    while (frontier.length) {
+      const next = [];
+      for (const i of frontier) {
+        if (dist.get(i) > bestD) { bestD = dist.get(i); best = i; }
+        const x = i % w;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+          if (inside.has(j) && !dist.has(j)) { dist.set(j, d + 1); next.push(j); }
+        }
+      }
+      frontier = next;
+      d++;
+    }
+    if (bestD < 2) continue; // too thin to click safely inside
+    let sr = 0, sg = 0, sb = 0;
+    for (const i of region.pixels) { sr += r[i]; sg += g[i]; sb += b[i]; }
+    const n = region.pixels.length;
+    const col = [sr / n, sg / n, sb / n];
+    if (col.every((v) => v > 238)) continue; // white: the board is white already
+    const hex = '#' + col.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+    fills.push({ area: n, color: hex, point: [best % w, Math.floor(best / w)] });
+  }
+  fills.sort((a, b) => b.area - a.area);
+
+  // One group per colour, so the colour is picked once for all its clicks.
+  const byColour = new Map();
+  for (const f of fills.slice(0, FILL_MAX)) {
+    if (!byColour.has(f.color)) byColour.set(f.color, []);
+    byColour.get(f.color).push(f.point);
+  }
+  return [...byColour].map(([color, points]) => ({ type: 'fill', color, points, lines: [] }));
 }
 
 // Seconds a plan takes to draw.
 function planTime(plan) {
-  return plan.reduce((t, g) => t + COLOUR_SWITCH_S + g.lines.reduce(
-    (u, l) => u + length(l) / g.speed + (g.pause[0] + g.pause[1]) / 2000, 0), 0);
+  return plan.reduce((t, g) => t + COLOUR_SWITCH_S + (g.type === 'fill'
+    ? g.points.length * FILL_CLICK_S
+    : g.lines.reduce((u, l) => u + length(l) / g.speed + (g.pause[0] + g.pause[1]) / 2000, 0)), 0);
 }
 
 // The mosaic: the smallest squares (most detail) that can be painted within
