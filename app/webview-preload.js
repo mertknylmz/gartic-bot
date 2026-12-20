@@ -97,19 +97,29 @@ try {
   if ((parseInt(localStorage.getItem('prerollPlays'), 10) || 0) % 3 === 0) localStorage.setItem('prerollPlays', '1');
 } catch {}
 
-// Fallback, should Gartic change how it picks the video: it shows a Skip
-// button after ~5 s, so press it as soon as it appears.
-function autoSkipAds() {
+// Closes Gartic's pop-ups that only stand in the way:
+// - the Rules window shown on joining a room: press its Confirm, so the
+//   drawing screen shows right away;
+// - fallback, should Gartic change how it picks the video ad: it shows a Skip
+//   button after ~5 s, so press it as soon as it appears.
+// Other pop-ups (like the "leave the room?" question) are left alone.
+function autoClosePopups() {
   setInterval(() => {
     // #popUp is position: fixed, so offsetParent is always null: check its boxes.
-    const shown = (e) => e.getClientRects().length > 0;
+    const shown = (e) => !!e && e.getClientRects().length > 0;
     const pop = document.getElementById('popUp');
-    if (!pop || !shown(pop)) return;
+    if (!shown(pop)) return;
+    const rules = pop.querySelector('.contentPopup.rules');
+    if (shown(rules)) {
+      const confirm = rules.closest('.content').querySelector('button.ic-yes');
+      if (shown(confirm)) confirm.click();
+      return;
+    }
     const skip = [...pop.querySelectorAll('button')].find((b) => shown(b) && /skip|atla|pular/i.test(b.textContent));
     if (skip) skip.click();
   }, 250);
 }
-contextBridge.executeInMainWorld({ func: autoSkipAds });
+contextBridge.executeInMainWorld({ func: autoClosePopups });
 
 // The dashboard answers with this player's name and avatar number.
 ipcRenderer.on('set-name', (_e, name, avatar) => {
