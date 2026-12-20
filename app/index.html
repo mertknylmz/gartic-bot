@@ -19,6 +19,9 @@
       <input id="msg" class="grow" placeholder="Type a message and press Enter to send it from every player" spellcheck="false" disabled>
       <label title="Each player sends after a random wait between 0 and this many seconds (0 = all at once)">Delay
         <input id="delay" type="number" min="0" max="30" step="0.5" value="3"> s</label>
+      <label title="Ticked: before your message, every player first writes this many random lines from chatter.txt. Unticked: only your message is sent.">
+        <input id="chatterOn" type="checkbox" checked> Random msgs
+        <input id="chatterCount" type="number" min="0" max="20" value="2"></label>
       <button id="report" class="report" title="Every player reports the one who is drawing now (the game's ! button)" disabled>⚠ Report drawer</button>
       <span id="status"></span>
     </div>

@@ -256,16 +256,21 @@ function start() {
   $('status').textContent = `${n} players opened`;
 }
 
-// Before your message, each player writes 0–3 random lines from chatter.txt
-// ("tahmin ediyorum", "yazıyorum", …) with a short random pause between them.
-const CHATTER_MAX = 7;
+// With "Random msgs" ticked, each player first writes that many random lines
+// from chatter.txt ("tahmin ediyorum", "yazıyorum", …), with a short random
+// pause between them, then your message. Unticked: only your message.
 const GAP_MIN_MS = 1000; // pause between one player's messages
 const GAP_MAX_MS = 3000;
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
-function pickChatter() {
+function chatterCount() {
+  if (!$('chatterOn').checked) return 0;
+  return Math.max(0, Math.min(20, parseInt($('chatterCount').value, 10) || 0));
+}
+
+function pickChatter(count) {
   const pool = [...(cfg.chatter || [])];
-  const n = Math.min(pool.length, Math.floor(Math.random() * (CHATTER_MAX + 1)));
+  const n = Math.min(pool.length, count);
   const picked = [];
   for (let i = 0; i < n; i++) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   return picked;
@@ -275,6 +280,7 @@ function pickChatter() {
 // don't all write at the same moment, then sends its chatter and your message.
 async function sendAll(text) {
   const maxMs = Math.max(0, parseFloat($('delay').value) || 0) * 1000;
+  const count = chatterCount();
   const targets = [...players];
   let done = 0;
   let ok = 0;
@@ -282,7 +288,7 @@ async function sendAll(text) {
   await Promise.all(
     targets.map(async (p) => {
       await wait(Math.random() * maxMs);
-      for (const line of pickChatter()) {
+      for (const line of pickChatter(count)) {
         if (!players.includes(p)) return; // closed while waiting
         await run(p.view, sendScript(line), false);
         await wait(GAP_MIN_MS + Math.random() * (GAP_MAX_MS - GAP_MIN_MS));
@@ -310,6 +316,8 @@ async function reportAll() {
 
 $('start').onclick = start;
 $('report').onclick = reportAll;
+// The count only matters while "Random msgs" is ticked.
+$('chatterOn').addEventListener('change', () => ($('chatterCount').disabled = !$('chatterOn').checked));
 $('link').addEventListener('keydown', (e) => e.key === 'Enter' && start());
 $('prefix').addEventListener('keydown', (e) => e.key === 'Enter' && start());
 $('msg').addEventListener('keydown', (e) => {
