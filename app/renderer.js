@@ -129,6 +129,7 @@ const drawScript = (plan) => `(async () => {
     return 'ok';
   };
   let fillResult = 'ok';
+  let lastUp = 0; // when the last stroke ended (see group.gap)
   try {
     for (const group of ${JSON.stringify(plan)}) {
       if (window.__drawStop || !myTurn()) return 'stopped';
@@ -137,19 +138,35 @@ const drawScript = (plan) => `(async () => {
         if (fillResult === 'stopped') return 'stopped';
         continue;
       }
+      if (bucketOn) {
+        // Lines after a fill (the mosaic pours its background first) need the pen back.
+        clickTool(${JSON.stringify(PEN_TOOL)});
+        bucketOn = false;
+        await sleep(rand(150, 300));
+      }
       setInput(document.querySelector('.size input[name="size"]'), group.size);
       setInput(document.getElementById('colorRangeInput'), group.color);
-      await sleep(rand(300, 600)); // a moment to "pick" the colour
-      // The pen moves in 4 px steps at about group.speed board pixels a
+      await sleep(group.mosaic ? rand(120, 250) : rand(300, 600)); // a moment to "pick" the colour
+      // The pen moves in steps of at most group.step px (4 unless the group
+      // says otherwise) at about group.speed board pixels a
       // second (each line a little faster or slower), with a short random
       // pause before each line. The pace is kept by the clock, not by fixed
       // waits: the page's own work for every move takes time too, and fixed
       // waits made drawings take twice as long as planned. Long lines are
-      // lifted and put down again every ${PIECE_PX} px, as Gartic redraws a
+      // lifted and put down again every ${PIECE_PX} px (or group.piece), as Gartic redraws a
       // whole line on every move and slows down on long ones.
       for (const line of group.lines) {
         if (window.__drawStop || !myTurn()) return 'stopped';
         await sleep(rand(group.pause[0], group.pause[1]));
+        // group.gap (ms): the least time from one stroke's end to the next
+        // one's. Gartic sends a stroke to its server when it ends, so this
+        // caps the strokes a second. The time this stroke takes to draw counts
+        // too: a long stroke draws on without waiting, only short ones wait.
+        if (group.gap) {
+          let len = 0;
+          for (let i = 1; i < line.length; i++) len += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+          await sleep(lastUp + group.gap * rand(1, 1.25) - (len / group.speed) * 1000 - performance.now());
+        }
         const speed = group.speed * rand(0.85, 1.15);
         const t0 = performance.now();
         let travelled = 0, piece = 0, at = line[0];
@@ -157,14 +174,14 @@ const drawScript = (plan) => `(async () => {
         if (line.length === 1) fire(document, 'mousemove', [at[0] + 0.5, at[1]], 1); // a dot
         for (let i = 1; i < line.length; i++) {
           const [x0, y0] = at, [x1, y1] = line[i];
-          const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 4));
+          const steps = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / (group.step || 4)));
           const step = Math.hypot(x1 - x0, y1 - y0) / steps;
           for (let s = 1; s <= steps; s++) {
             const p = [x0 + ((x1 - x0) * s) / steps, y0 + ((y1 - y0) * s) / steps];
             fire(document, 'mousemove', p, 1);
             travelled += step;
             piece += step;
-            if (piece >= ${PIECE_PX}) {
+            if (piece >= (group.piece || ${PIECE_PX})) {
               fire(document, 'mouseup', p, 0);
               fire(board, 'mousedown', p, 1);
               piece = 0;
@@ -176,6 +193,7 @@ const drawScript = (plan) => `(async () => {
           at = line[i];
         }
         fire(document, 'mouseup', at, 0);
+        lastUp = performance.now();
       }
     }
     return fillResult === 'no-bucket' ? 'done-no-bucket' : 'done';
@@ -507,6 +525,12 @@ function updatePreview(quick) {
   }
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const group of drawPlan) {
+    if (group.type === 'fill' && group.mosaic) {
+      // The mosaic's background: one bucket click pours it over the whole board.
+      ctx.fillStyle = group.color;
+      ctx.fillRect(0, 0, 767, 448);
+      continue;
+    }
     if (group.type === 'fill') {
       // Mark where the bucket will click, in the colour it will use.
       ctx.fillStyle = group.color;

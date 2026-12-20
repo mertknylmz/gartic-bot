@@ -17,7 +17,8 @@
 //
 // "mosaic": the picture itself, in colour, as a grid of squares. The colours
 // are reduced to a few (k-means), each square painted with a thick pen in its
-// colour, row by row, one colour after the other (lightest first). White
+// colour, one colour at a time from the least used colour to the most used,
+// and within a colour row by row from the top, left to right. White
 // squares are left out, as the board is white already.
 //
 // A plan is a list of groups: { color, size, speed, pause, lines }, drawn in
@@ -31,10 +32,28 @@ const PEN_PX_PER_S = 764; // how fast the bot moves the pen (see drawScript in r
 const LINE_PAUSE_S = 0.0685; // its average pause before each line
 const MAX_SECONDS = 20.6; // longest drawing; a Gartic turn lasts well over that
 const EDGE_PEN = 2; // pen size for outlines (Gartic's slider: 1-50)
-const MOSAIC_PX_PER_S = 1308; // painting the squares: a brush moves faster than a pencil
-const MOSAIC_PAUSE_MS = [9, 27]; // between rows
+// Mosaic pace. Gartic sends every pen stroke to its server as one message and
+// kicks a player who sends too many too fast: about 11 strokes a second got a
+// bot kicked within 30 seconds, about 3 a second (the edges) did not. So the
+// mosaic is kept to MOSAIC_MAX_LINES strokes, at least MOSAIC_GAP_MS from one
+// stroke's end to the next (a long stroke needs no wait, only short ones do,
+// so the pen is rarely idle), drawn within MOSAIC_SECONDS, whatever the picture's size: the
+// squares grow until it fits. Strokes are never split (MOSAIC_PIECE_PX).
+// A thick pen on a straight row needs few points, so it moves in big steps
+// (MOSAIC_STEP_PX) and the page gets far fewer moves than with 4 px steps.
+const MOSAIC_PX_PER_S = 1600; // pen travel only: moves are not sent to the server, a stroke is sent once when it ends
+const MOSAIC_PAUSE_MS = [15, 45]; // before each stroke, as a hand moves to it
+const MOSAIC_GAP_MS = 150; // at most about 6-7 strokes a second (11 got a bot kicked, 5 did not)
+const MOSAIC_STEP_PX = 24; // longest step of one mouse move
+const MOSAIC_MAX_LINES = 560;
+// Gartic redraws a whole stroke on every mouse move while it is drawn, so a
+// very long stroke keeps the page so busy that its connection times out (a
+// 70 s mosaic of long zigzags lost it). Strokes are cut here into pieces of
+// at most MOSAIC_PIECE_PX, and each piece counts as a stroke in the budget.
+const MOSAIC_PIECE_PX = 900;
 const COLOUR_SWITCH_S = 0.45; // picking another colour
-const MOSAIC_SECONDS = 22.9;
+const MOSAIC_COLOUR_SWITCH_S = 0.2; // mosaic changes colour often, so it waits less (see drawScript in renderer.js)
+const MOSAIC_SECONDS = 80; // a Gartic turn is about 90 s; this leaves a few seconds for guessing
 
 // Edges only: bucket fill after the outlines. Off unless the drawing window's
 // "Bucket fill" box is ticked, or this is set to true to turn it on by default.
@@ -175,13 +194,26 @@ function bucketFillPlan(img, lines, view) {
 
 // Seconds a plan takes to draw.
 function planTime(plan) {
-  return plan.reduce((t, g) => t + COLOUR_SWITCH_S + (g.type === 'fill'
+  return plan.reduce((t, g) => t + (g.mosaic ? MOSAIC_COLOUR_SWITCH_S : COLOUR_SWITCH_S) + (g.type === 'fill'
     ? g.points.length * FILL_CLICK_S
-    : g.lines.reduce((u, l) => u + length(l) / g.speed + (g.pause[0] + g.pause[1]) / 2000, 0)), 0);
+    : g.lines.reduce((u, l) => u + Math.max(length(l) / g.speed + (g.pause[0] + g.pause[1]) / 2000, (g.gap || 0) * 1.125 / 1000), 0)), 0);
 }
 
-// The mosaic: the smallest squares (most detail) that can be painted within
-// MOSAIC_SECONDS. "detail" sets how many colours are used (5 to 20).
+// The mosaic. "detail" sets how many colours it keeps: at 100 only colours
+// that look nearly the same are joined (MOSAIC_MERGE_MIN), lower detail joins
+// more of them (up to MOSAIC_MERGE_MAX at 1). More colours means more, shorter
+// strokes, so the squares come out a bit bigger; fewer colours, smaller squares.
+// The squares start at MOSAIC_CELL px and grow (MOSAIC_CELLS) until the
+// drawing has at most MOSAIC_MAX_LINES lines and takes at most MOSAIC_SECONDS,
+// so a big photo takes no longer than a small one, it only gets coarser.
+// When the picture covers the whole board, its
+// most used colour is poured over the board first with Gartic's bucket (one
+// click), and only the squares of other colours are drawn.
+const MOSAIC_CELL = 4;
+const MOSAIC_CELLS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 23, 26, 30, 34, 40, 48];
+const MOSAIC_COLOURS = 20;
+const MOSAIC_MERGE_MIN = 14;
+const MOSAIC_MERGE_MAX = 50;
 function imageToMosaic(img, detail, view = fitView(img)) {
   const w = BOARD_W, h = BOARD_H;
   const ch = toChannels(img, w, h, view);
@@ -191,16 +223,21 @@ function imageToMosaic(img, detail, view = fitView(img)) {
     x1: Math.min(w, Math.round(view.x + iw * view.s)), y1: Math.min(h, Math.round(view.y + ih * view.s)),
   };
   if (box.x1 <= box.x0 || box.y1 <= box.y0) return [];
-  const k = Math.round(5 + (detail / 100) * 15);
+  const d = Math.max(1, Math.min(100, detail || 1));
+  const merge = MOSAIC_MERGE_MIN + ((100 - d) / 99) * (MOSAIC_MERGE_MAX - MOSAIC_MERGE_MIN);
+  // The bucket would pour over the whole white board, so only when the picture covers all of it.
+  const pour = (box.x1 - box.x0) * (box.y1 - box.y0) >= w * h * 0.98;
   let plan = [];
-  for (const cell of [6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24, 28, 32, 40]) {
-    plan = mosaicAt(ch, w, box, cell, k);
-    if (planTime(plan) <= MOSAIC_SECONDS) break;
+  for (const cell of MOSAIC_CELLS) {
+    if (cell < MOSAIC_CELL) continue;
+    plan = mosaicAt(ch, w, box, cell, MOSAIC_COLOURS, merge, pour);
+    const lines = plan.reduce((n, gr) => n + gr.lines.length, 0);
+    if (lines <= MOSAIC_MAX_LINES && planTime(plan) <= MOSAIC_SECONDS) break;
   }
   return plan;
 }
 
-function mosaicAt([r, g, b], w, box, cell, k) {
+function mosaicAt([r, g, b], w, box, cell, k, merge, pour = false) {
   const cols = Math.ceil((box.x1 - box.x0) / cell), rows = Math.ceil((box.y1 - box.y0) / cell);
   // Average colour of every square.
   const avg = [];
@@ -215,29 +252,148 @@ function mosaicAt([r, g, b], w, box, cell, k) {
         }
       avg.push([sr / n, sg / n, sb / n]);
     }
-  const { centres, label } = kmeans(avg, k);
-  const groups = centres.map((c) => ({ c, lines: [] }));
+  const clustered = kmeans(avg, k);
+  const { centres, label } = mergeSimilarColours(clustered.centres, clustered.label, avg.length, merge);
   const half = cell / 2;
-  // Each run of same-colour squares in a row becomes one line through their
+  const squares = centres.map(() => 0);
+  for (let i = 0; i < label.length; i++) squares[label[i]]++;
+  const most = squares.indexOf(Math.max(...squares));
+  // Squares already the board's colour are not drawn: white, or the poured colour.
+  const white = pour
+    ? (c) => c === centres[most]
+    : (c) => c.every((v) => v > 238);
+  // Each run of same-colour squares in a row is painted through their
   // middles. The round pen is as wide as a square's diagonal (1.45 x side),
   // so it covers the corners too and no white shows between squares.
+  // Gartic sends every pen stroke (press, move, let go) to its server as one
+  // message and kicks a player who sends too many, so runs of a colour are
+  // joined into as few strokes as possible: from the end of a run the pen
+  // goes straight down into an overlapping run of the same colour on the
+  // next row, paints it end to end, and so on (a zigzag). It only ever moves
+  // over squares of its own colour, so nothing else is painted over.
+  // Strokes start from the top, row by row, left to right. They are then
+  // grouped by colour below.
+  const runs = [];
+  const rowRuns = []; // rowRuns[row] = runs { lab, a, b } (first and last column), not yet painted
   for (let row = 0; row < rows; row++) {
-    const y = Math.min(box.y0 + row * cell + half, box.y1 - 1);
+    rowRuns[row] = [];
     for (let col = 0; col < cols; ) {
       const lab = label[row * cols + col];
       let end = col;
       while (end + 1 < cols && label[row * cols + end + 1] === lab) end++;
-      const xa = box.x0 + col * cell + half, xb = Math.min(box.x0 + end * cell + half, box.x1 - 1);
-      groups[lab].lines.push(end === col ? [[xa, y]] : [[xa, y], [xb, y]]);
+      if (!white(centres[lab])) rowRuns[row].push({ lab, a: col, b: end });
       col = end + 1;
     }
   }
+  {
+    const px = (col) => Math.min(box.x0 + col * cell + half, box.x1 - 1);
+    const py = (row) => Math.min(box.y0 + row * cell + half, box.y1 - 1);
+    for (let row = 0; row < rows; row++)
+      for (const first of rowRuns[row]) {
+        if (first.done) continue;
+        first.done = true;
+        const line = [[px(first.a), py(row)]];
+        if (first.b > first.a) line.push([px(first.b), py(row)]);
+        let cur = first, r = row, at = first.b;
+        for (;;) {
+          const next = r + 1 < rows && rowRuns[r + 1].find((n) => !n.done && n.lab === cur.lab && n.a <= cur.b && n.b >= cur.a);
+          if (!next) break;
+          next.done = true;
+          // A column both runs share, as near the pen as possible: slide along
+          // the run just painted to it, go down, then paint the new run from
+          // its nearer end to its far end.
+          const x = Math.max(cur.a, next.a, Math.min(at, cur.b, next.b));
+          if (x !== at) line.push([px(x), py(r)]);
+          line.push([px(x), py(r + 1)]);
+          const [near, far] = x - next.a <= next.b - x ? [next.a, next.b] : [next.b, next.a];
+          if (near !== x) line.push([px(near), py(r + 1)]);
+          if (far !== near) line.push([px(far), py(r + 1)]);
+          cur = next;
+          r += 1;
+          at = far;
+        }
+        for (const piece of cutLine(line, MOSAIC_PIECE_PX)) runs.push({ lab: first.lab, line: piece });
+      }
+  }
   const hex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
-  const light = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
-  return groups
-    .filter((gr) => gr.lines.length && !gr.c.every((v) => v > 238)) // white: the board is white already
-    .sort((a, b) => light(b.c) - light(a.c)) // lightest first, darker details on top
-    .map((gr) => ({ color: hex(gr.c), size: Math.min(50, Math.ceil(cell * 1.45)), speed: MOSAIC_PX_PER_S, pause: MOSAIC_PAUSE_MS, lines: gr.lines }));
+  // One group per colour: all lines of a colour on the whole board are drawn
+  // before the next colour starts, so the colour is picked once per colour.
+  // Colours go from the one covering the fewest squares to the one covering
+  // the most. Within a colour, lines keep their top-to-bottom, left-to-right
+  // order.
+  const byColour = new Map();
+  for (const run of runs) {
+    if (!byColour.has(run.lab)) byColour.set(run.lab, { lab: run.lab, c: centres[run.lab], lines: [] });
+    byColour.get(run.lab).lines.push(run.line);
+  }
+  const background = pour ? [{ type: 'fill', mosaic: true, color: hex(centres[most]), points: [[BOARD_W / 2, BOARD_H / 2]], lines: [] }] : [];
+  return background.concat([...byColour.values()]
+    .sort((a, b) => squares[a.lab] - squares[b.lab])
+    .map((gr) => ({
+      mosaic: true,
+      color: hex(gr.c),
+      size: Math.min(50, Math.ceil(cell * 1.45)),
+      speed: MOSAIC_PX_PER_S,
+      step: MOSAIC_STEP_PX,
+      piece: 1e9, // already cut above (a number, not Infinity: the plan goes to the page as JSON)
+      gap: MOSAIC_GAP_MS,
+      pause: MOSAIC_PAUSE_MS,
+      lines: gr.lines,
+    })));
+}
+
+// Mosaic only: joins palette colours that look alike, so neighbouring squares
+// of similar shades share one colour and become one longer line instead of
+// several short ones with a colour change between them. Two colours are alike
+// when their distance in red, green, blue is at most maxDist (see "detail"
+// in imageToMosaic).
+// The merged colour is the average of the joined colours, weighted by how
+// many squares use each.
+function mergeSimilarColours(centres, label, count, maxDist) {
+  const weight = centres.map(() => 0);
+  for (let i = 0; i < count; i++) weight[label[i]]++;
+  let groups = centres.map((c, j) => ({ c: c.slice(), weight: weight[j], members: [j] })).filter((g) => g.weight > 0);
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (;;) {
+    let best = null, bestD = maxDist;
+    for (let i = 0; i < groups.length; i++)
+      for (let j = i + 1; j < groups.length; j++) {
+        const d = dist(groups[i].c, groups[j].c);
+        if (d <= bestD) { bestD = d; best = [i, j]; }
+      }
+    if (!best) break;
+    const [i, j] = best;
+    const a = groups[i], b = groups[j];
+    const wsum = a.weight + b.weight;
+    a.c = a.c.map((v, ch) => (v * a.weight + b.c[ch] * b.weight) / wsum);
+    a.weight = wsum;
+    a.members.push(...b.members);
+    groups.splice(j, 1);
+  }
+  const map = new Int32Array(centres.length);
+  groups.forEach((g, gi) => g.members.forEach((m) => (map[m] = gi)));
+  const merged = new Int32Array(label.length);
+  for (let i = 0; i < label.length; i++) merged[i] = map[label[i]];
+  return { centres: groups.map((g) => g.c), label: merged };
+}
+
+// Cuts a line into pieces of at most max px (at its points; a single segment
+// longer than max stays whole). Each piece starts where the last one ended.
+function cutLine(line, max) {
+  const pieces = [];
+  let cur = [line[0]], len = 0;
+  for (let i = 1; i < line.length; i++) {
+    const d = Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    if (len + d > max && cur.length > 1) {
+      pieces.push(cur);
+      cur = [line[i - 1]];
+      len = 0;
+    }
+    cur.push(line[i]);
+    len += d;
+  }
+  pieces.push(cur);
+  return pieces;
 }
 
 // k-means: groups colours into k clusters; starts from colours spread by brightness.
